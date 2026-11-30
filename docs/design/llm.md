@@ -103,16 +103,16 @@ Ce se adaugă (modificare compatibilă, 3A scrie tipurile, 3B le implementează)
 
 ## 3. Cote și limitator
 
-**Limitator global (`RateLimiter`).** Token bucket în memoria procesului worker: capacitate și umplere din
-`LLM_RPM` (cereri pe minut, **fără valoare implicită în cod**; `.env.example` dă un exemplu cu avertismentul
-„verifică în AI Studio”). Ceasul este injectat (testele îl controlează). `acquire(signal)` așteaptă un jeton,
+**Limitator global (`RateLimiter`).** Token bucket în memoria procesului worker: **capacitate 1** (fără rafală: Google poate
+număra într-o fereastră glisantă) și un jeton la fiecare `60 000 / LLM_RPM` ms, din `LLM_RPM` (cereri pe minut, **fără valoare implicită în cod**; `.env.example` dă un exemplu cu avertismentul
+„verifică în AI Studio”). Ceasul este injectat (testele îl controlează). `acquire(signal, work)` așteaptă un jeton (locurile se rezervă în ordinea cererilor; o cerere refuzată pentru plafon nu ia loc),
 cel mult `LLM_RATE_WAIT_MAX_SECONDS`; peste plafon aruncă `AppError('LLM_QUOTA_EXHAUSTED', { scope: 'rate' })`.
 Cu un singur worker (2C: un document odată) memoria procesului este suficientă; cu mai mulți workeri RPM-ul
 efectiv se înmulțește. **Limitare asumată:** cu N workeri se împarte `LLM_RPM` la N în configurare (documentat
 în README la 3B); o limitare distribuită nu se justifică pentru prototip.
 
 **Contorizarea (din `llm_calls`, fără tabel nou).** Zilnic, per proiect și per utilizator, se numără rândurile
-din `llm_calls` ale zilei. O cerere **rezervă** înainte de trimitere: inserează rândul cu `status = 'error'`,
+din `llm_calls` ale zilei. O cerere **rezervă** înainte de trimitere (`created_at` vine din ceasul injectat, nu din baza de date): inserează rândul cu `status = 'error'`,
 `error_code = 'PENDING'`, `durationMs = 0`, apoi îl actualizează cu rezultatul real. Un worker căzut lasă
 `PENDING` (cererea a pornit, rezultatul e necunoscut, și consumă cotă; corect). Jetonii se însumează din
 aceleași rânduri.
@@ -150,7 +150,10 @@ C-14 (JSON invalid), dar împreună nu depășesc `LLM_MAX_ATTEMPTS_TOTAL` (prop
 - **Generare la cerere (RF10, ADR-0012).** La încărcare se face doar extragerea conceptelor (necesară ca
   documentul să fie utilizabil). Rezumatul, testul și flashcard-urile se generează la prima cerere a studentului,
   nu la încărcare. (SRS spune că rezumatul se produce la încărcare: abatere consemnată în Q58.)
-- **Cache (Q58).** Un rezultat se generează o singură dată per (concept, tip, versiune de prompt):
+- **Cache la extragere.** O analiză reluată pe un document care are deja concepte legate de pasajele lui și un
+  apel reușit în jurnal cu `PROMPT_VERSION` curent **nu apelează modelul**; cu altă versiune de prompt apelează, iar
+  conceptele existente rămân (C4, K2). Dacă documentul are zero concepte, se apelează din nou.
+- **Cache la materiale (Q58).** Un rezultat se generează o singură dată per (concept, tip, versiune de prompt):
   C4 din Dosar („nou: nu există deja pentru același concept și tip”) este exact verificarea de cache. Pentru ca
   schimbarea promptului să poată invalida cache-ul, `materials` primește `prompt_version varchar(20)`
   (Segmentul 4, migrare cu inversă); în 3A, `PROMPT_VERSION` este o constantă exportată din `analysis`
@@ -234,6 +237,11 @@ singură pe un JSON invalid izolat. Nu consumă cotă și nu apelează modelul.
 - *Flashcard-uri:* din propoziții de definiție de forma „X este …” / „X reprezintă …”.
 - *Teste:* de tip „completează”, cu termenul scos din propoziție și distractori luați din alte concepte ale documentului.
 - *Rezumat:* propozițiile cu scorul cel mai mare, în ordinea din document.
+
+**Activarea la extragere.** `analyseDocument` nu trece singură pe rezerva clasică: la `LLM_QUOTA_EXHAUSTED` sau `LLM_UNAVAILABLE`
+documentul ajunge „Eroare” cu acel cod, iar studentul alege „Analizează fără model” (Segmentul 6), care apelează
+`analyseDocumentClassic({ documentId })` (același punct de intrare pentru cererea explicită). Conceptele clasice primesc
+`concepts.origin = 'classic'` (a treia valoare, cu migrare în 3B).
 
 **Garanția prin construcție:** orice rezultat citează **o propoziție exactă din document** (`sentences.text`),
 deci C2 și C3 sunt adevărate prin definiție, dar rezultatul tot trece prin `verifySource` (aceeași cale, aceeași regulă,

@@ -35,6 +35,8 @@ export interface AnalysisServiceDeps {
   documents: Pick<DocumentsService, 'getStructureForAnalysis' | 'getDocumentForAnalysis'>;
   /** At most this many characters of passages in one request (docs/design/llm.md §4). */
   batchMaxChars: number;
+  /** Defaults to `PROMPT_VERSION`; tests change it to see the cache of an extraction let go. */
+  promptVersion?: string;
 }
 
 export interface AnalysisService {
@@ -45,6 +47,13 @@ export interface AnalysisService {
    * nothing saved), `LLM_QUOTA_EXHAUSTED` (nothing saved). Honours `signal` and the `WorkClock`.
    */
   analyseDocument: AnalyseDocument;
+  /**
+   * The classic fallback for extraction (docs/design/llm.md §8): no model, no quota. Saves the
+   * concepts found by `classicExtractConcepts`, each linked to the passages of its sentences, with
+   * `origin = 'classic'` (a third value of `concepts.origin`, added by a 3B migration; docs/design/llm.md §8).
+   * Same C4 rule as the model path. Returns the number of concepts created.
+   */
+  analyseDocumentClassic(input: { documentId: number }): Promise<{ created: number }>;
 }
 
 export function createAnalysisService(_deps: AnalysisServiceDeps): AnalysisService {
