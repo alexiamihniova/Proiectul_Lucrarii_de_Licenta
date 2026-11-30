@@ -8,7 +8,7 @@ Document autoritar pentru Segmentul 3B (implementarea). Testele din `backend/tes
 este greșit sau documentul trebuie corectat în același commit; nu se alege în tăcere.
 
 Referințe: SRS RF7–RF10, RF23, RB1, 3.1.3, Tabelul 3.3 · Dosar Tabelele 4.1–4.3, Figura 4.1, EV3,
-C-06, C-14, C-15, C-22 · ADR-0009, ADR-0012, ADR-0013 · Q44, Q47, Q51–Q53, Q55–Q58.
+C-06, C-14, C-15, C-22 · ADR-0009, ADR-0012, ADR-0013 · Q44, Q47, Q51–Q53, Q55–Q59.
 
 ## 0. Nume (autoritare)
 
@@ -66,12 +66,13 @@ cu apeluri reale, în 3B (Q53).
 materie nu se creează din nou (C4, A4), dar legăturile lui cu pasajele noi se adaugă. Un concept existent
 care nu mai este găsit nu se atinge (nu se șterge, nu se dezactivează).
 
-**Conceptele fără pasaje (Q51).** Un concept apare în baza de date numai cu cel puțin un pasaj verificat. Rămâne
-cazul ștergerii unui document care lasă conceptul fără pasaje: **decizie propusă (Q57):** conceptul se **marchează
-inactiv** (nu se șterge), este exclus din liste, generare și recapitulare, și își recapătă statutul dacă o analiză
-ulterioară îi leagă un pasaj. Motiv: ștergerea ar distruge `concept_progress` și `reviews` ale studentului pentru
-un document pe care îl poate reîncărca. Necesită o coloană `concepts.active boolean default true` (3B, migrare
-cu inversă scrisă de mână). Q51 rămâne deschisă până la confirmarea autoarei; testele nu depind de ea (§ llm-tests).
+**Conceptele fără pasaje (Q51, Q57).** Un concept apare în baza de date numai cu cel puțin un pasaj verificat.
+Pentru cazul ștergerii unui document care lasă conceptul fără pasaje, **decizia autoarei (Q57, confirmată):** conceptul
+se **marchează inactiv** (nu se șterge). Un concept inactiv nu apare în coada de azi, în radar și în teste, este exclus
+din liste și generare, și redevine activ dacă o analiză ulterioară îi leagă un pasaj. Motiv: ștergerea ar distruge
+`concept_progress` și `reviews` ale studentului pentru un document pe care îl poate reîncărca. Necesită coloana
+`concepts.active boolean not null default true` (3B, migrare cu inversă scrisă de mână). Q51 este închisă odată cu Q57;
+testele 3A nu depind de decizie.
 
 **Documentul „Gata” fără concepte (Q52).** După Segmentul 3 un document devine „Gata” **cu zero concepte** dacă
 modelul nu a găsit niciunul valid (text prea scurt în sens semantic, listă de tabele etc.): nu este eroare,
@@ -242,8 +243,11 @@ singură pe un JSON invalid izolat. Nu consumă cotă și nu apelează modelul.
 - *Rezumat:* propozițiile cu scorul cel mai mare, în ordinea din document.
 
 **Activarea la extragere.** `analyseDocument` nu trece singură pe rezerva clasică: la `LLM_QUOTA_EXHAUSTED` sau `LLM_UNAVAILABLE`
-documentul ajunge „Eroare” cu acel cod, iar studentul alege „Analizează fără model” (Segmentul 6), care apelează
-`analyseDocumentClassic({ documentId })` (același punct de intrare pentru cererea explicită). Conceptele clasice primesc
+documentul ajunge „Eroare” cu acel cod, iar studentul alege „Analizează fără model” (Segmentul 6). **Fără rută nouă
+(decizia autoarei):** `POST /documents/{id}/reprocess` primește un câmp opțional `method` în corp, cu valorile `llm`
+(implicit) și `classic`. Cu `classic`, reprocesarea pune documentul în coadă cu metoda notată, iar worker-ul apelează
+`analyseDocumentClassic({ documentId })`. Schimbarea contractului (schema Zod, `make openapi`) o face 3B, împreună cu
+coloana sau câmpul care poartă metoda până la worker (Q59). Conceptele clasice primesc
 `concepts.origin = 'classic'` (a treia valoare, cu migrare în 3B).
 
 **Garanția prin construcție:** orice rezultat citează **o propoziție exactă din document** (`sentences.text`),
@@ -313,5 +317,18 @@ au valoare implicită în cod; când `LLM_PROVIDER` nu este `fake`, lipsa lor op
 
 ## 14. Întrebări deschise pentru 3B
 
-Q57 (concept fără pasaje: inactiv sau șters; propunere: inactiv), Q58 (rezumat la cerere în loc de la încărcare;
-cheia de cache cu `prompt_version`). Ambele sunt în `OPEN_QUESTIONS.md`.
+Q57 (concept fără pasaje: **inactiv**, confirmat), Q58 (rezumat la cerere, cache cu `prompt_version`: **aprobat**),
+Q59 (`method` pe `reprocess`). Toate sunt în `OPEN_QUESTIONS.md`.
+
+### Sarcini pentru 3B, riscuri deschise
+
+1. **Plafonul de așteptare depășește `stop_grace_period`.** Plafonul din limitator (300 s, Q56) este mai mare decât
+   `stop_grace_period` din Compose (75 s). La SIGTERM, așteptarea din limitator trebuie **întreruptă** (semnalul de
+   oprire al worker-ului ajunge la `RateLimiter`), iar documentul aflat în analiză trebuie să revină **„În coadă”**
+   printr-o **tranziție nouă** în `documents/state-machine.ts` (`processing → queued`, adăugată și în trigger-ul din
+   baza de date, cu migrare și inversă scrisă de mână), nu să rămână „În analiză” până îl găsește `failStuckDocuments`.
+   Fără asta, o oprire a aplicației în timpul unei așteptări lungi lasă documente blocate sau le dă „Eroare” fără vină.
+   Testul corespunzător se scrie în 3B (nu există în 3A).
+2. `WorkClock` pe portul `AnalyseDocument`, `failStuckDocuments` la `60 s + plafon + 15 s` și `getDocumentForAnalysis` în
+   `documents` (aprobate de autoare; §1, pasul 2).
+3. Câmpul `method` pe `POST /documents/{id}/reprocess` (§8, Q59).

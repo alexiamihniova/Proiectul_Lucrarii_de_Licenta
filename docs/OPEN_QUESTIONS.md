@@ -64,7 +64,7 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 | Q48 | Limita de pagini: PDF la încărcare, DOCX și TXT la analiză | 2 | Confirmată |
 | Q49 | Citirea configurărilor înainte de Segmentul 7 | 2, 7 | Confirmată |
 | Q50 | Interogări de citire peste tabelele altor module: un singur loc (`shared-queries`) | 1, 2, 5 | Confirmată |
-| Q51 | Conceptele rămase fără pasaje după ștergerea unui document | 2, 3 | Amânată (3) |
+| Q51 | Conceptele rămase fără pasaje după ștergerea unui document | 2, 3 | Închisă prin Q57 (29.11.2026) |
 | Q52 | Analiza înainte de Segmentul 3: documentul devine „Gata” fără concepte | 2, 3 | Amânată (3) |
 | Q53 | Limita de 60 s pentru analiză: valoare provizorie | 2, 3 | Confirmată (provizorie) |
 | Q54 | Rularea cozii în procesul worker (Segmentul 2C) | 2 | Confirmată |
@@ -645,6 +645,7 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 
 ### Q51. Conceptele rămase fără pasaje după ștergerea unui document
 
+- **Închisă (29.11.2026) prin Q57: marcare inactivă.**
 - **Decizie (23.11.2026).** Amânat către Segmentul 3. Un concept fără niciun pasaj nu respectă RB1 (o
   sursă verificabilă) și nici RF8; Segmentul 3 trebuie să **decidă între ștergerea lui și
   marcarea lui ca inactiv** (ascuns din liste, exclus din generare și din recapitulare). Segmentul
@@ -757,19 +758,29 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 
 ### Q57. Conceptul rămas fără pasaje: inactiv sau șters (continuă Q51)
 
-- **Propunere (28.11.2026), de confirmat.** **Marcare inactivă**, nu ștergere: coloană
+- **Decizie (29.11.2026), confirmată de autoare.** **Marcare inactivă**, nu ștergere: coloană
   `concepts.active boolean not null default true` (Segmentul 3B, migrare cu inversă). Un concept inactiv este
-  ascuns din liste și exclus din generare și recapitulare; redevine activ dacă o analiză ulterioară îi leagă un pasaj.
+  ascuns din liste și exclus din generare și recapitulare; redevine activ dacă o analiză ulterioară îi leagă un pasaj. Nu apare în coada de azi, în radar și în teste.
 - **Motiv.** Ștergerea ar distruge `concept_progress` și `reviews` pentru un document pe care studentul îl poate
   reîncărca. **Contra:** concepte inactive care se acumulează; se pot curăța la ștergerea materiei.
 - **Acum.** Testele 3A nu depind de decizie; descrierea este în `docs/design/llm.md`, secțiunea 1.
 
 ### Q58. Rezumatul la cerere și cheia de cache cu versiunea promptului
 
-- **Propunere (28.11.2026), de confirmat.** (1) Rezumatul se generează la prima cerere, nu la încărcare (SRS
+- **Decizie (29.11.2026), aprobată de autoare.** (1) Rezumatul se generează la prima cerere, nu la încărcare (SRS
   3.1.3 spune la încărcare; ADR-0012 spune „nimic nu se generează la încărcare”). (2) Cache-ul este verificarea C4
   (concept + tip); pentru invalidarea la schimbarea promptului, `materials` primește `prompt_version` (Segmentul 4).
 - **Acum.** `PROMPT_VERSION` este o constantă în `analysis`; `llm_calls.prompt_version` o păstrează (3B).
+
+### Q59. Rezerva clasică prin `POST /documents/{id}/reprocess`, cu câmpul `method`
+
+- **Decizie (29.11.2026).** Fără rută nouă. `reprocess` primește în corp un câmp opțional `method`: `llm` (implicit)
+  sau `classic`. Cu `classic`, documentul intră în coadă și worker-ul apelează `analyseDocumentClassic`.
+- **Pentru 3B.** Schimbarea de contract (schema Zod, `make openapi`, mențiune în commit) și purtarea metodei până
+  la worker (coloană sau câmp pe document) se fac în 3B; descrierea este în `docs/design/llm.md`, secțiunea 8.
+- **Risc deschis pentru 3B (Q56).** Plafonul de așteptare (300 s) depășește `stop_grace_period` (75 s): la SIGTERM,
+  așteptarea se întrerupe, iar documentul revine „În coadă” printr-o tranziție nouă în `state-machine.ts`
+  (și în trigger). Detalii în `llm.md`, secțiunea 14.
 
 ## Confirmate (istoric)
 
