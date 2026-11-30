@@ -755,6 +755,22 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   revendicării și ceasul „de lucru” este ținut de analiză), sau ridică pragul `failStuckDocuments` la
   60 s + plafonul de așteptare. Alegerea este descrisă în `llm.md`, secțiunea 1.
 
+### Q57. Conceptul rămas fără pasaje: inactiv sau șters (continuă Q51)
+
+- **Propunere (28.11.2026), de confirmat.** **Marcare inactivă**, nu ștergere: coloană
+  `concepts.active boolean not null default true` (Segmentul 3B, migrare cu inversă). Un concept inactiv este
+  ascuns din liste și exclus din generare și recapitulare; redevine activ dacă o analiză ulterioară îi leagă un pasaj.
+- **Motiv.** Ștergerea ar distruge `concept_progress` și `reviews` pentru un document pe care studentul îl poate
+  reîncărca. **Contra:** concepte inactive care se acumulează; se pot curăța la ștergerea materiei.
+- **Acum.** Testele 3A nu depind de decizie; descrierea este în `docs/design/llm.md`, secțiunea 1.
+
+### Q58. Rezumatul la cerere și cheia de cache cu versiunea promptului
+
+- **Propunere (28.11.2026), de confirmat.** (1) Rezumatul se generează la prima cerere, nu la încărcare (SRS
+  3.1.3 spune la încărcare; ADR-0012 spune „nimic nu se generează la încărcare”). (2) Cache-ul este verificarea C4
+  (concept + tip); pentru invalidarea la schimbarea promptului, `materials` primește `prompt_version` (Segmentul 4).
+- **Acum.** `PROMPT_VERSION` este o constantă în `analysis`; `llm_calls.prompt_version` o păstrează (3B).
+
 ## Confirmate (istoric)
 
 ### Q34. Parola și limita de 72 de octeți a bcrypt
