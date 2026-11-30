@@ -48,6 +48,7 @@
     "db:migrate:down": "tsx src/db/migrate.ts down",
     "db:seed": "tsx src/db/seed.ts",
     "admin:create": "tsx src/scripts/create-admin.ts",
+    "eval:llm": "tsx tests/llm-eval/run-real.ts",
     "openapi:export": "tsx src/scripts/export-openapi.ts",
     "db:migrate:status": "tsx src/db/migrate.ts status"
   }

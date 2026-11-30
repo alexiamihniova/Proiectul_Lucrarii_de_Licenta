@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import pg from 'pg';
+import type pg from 'pg';
 import { pino } from 'pino';
 import type { Config } from '../../src/core/config.js';
 import { createDatabase } from '../../src/db/client.js';
@@ -112,17 +112,20 @@ export interface SeededDocument {
 export async function seedDocument(
   pool: pg.Pool,
   passageSentences: string[][],
-  options: { userId?: number; subjectId?: number; email?: string; name?: string } = {},
+  options: { userId?: number; subjectId?: number; email?: string; subjectName?: string } = {},
 ): Promise<SeededDocument> {
   const f = factories(pool);
-  const userId =
-    options.userId ??
-    (await f.user({
-      ...(options.email ? { email: options.email } : {}),
-      ...(options.name ? { display_name: options.name } : {}),
-    }));
-  const subjectId = options.subjectId ?? (await f.subject(userId));
-  const documentId = await f.document(subjectId, { status: 'ready' });
+  const userId = options.userId ?? (await f.user(options.email ? { email: options.email } : {}));
+  const subjectId =
+    options.subjectId ??
+    (await f.subject(userId, options.subjectName ? { name: options.subjectName } : {}));
+  const documentId = await f.document(subjectId);
+  // the state trigger only allows the real path: queued → processing → ready (ADR-0008)
+  await pool.query(
+    `UPDATE documents SET status = 'processing', processing_started_at = now() WHERE id = $1`,
+    [documentId],
+  );
+  await pool.query(`UPDATE documents SET status = 'ready' WHERE id = $1`, [documentId]);
   const passages: SeededDocument['passages'] = [];
   let offset = 0;
   let position = 0;

@@ -34,7 +34,7 @@ describe('LlmService', () => {
     env.clock.sleeps.length = 0;
     const f = factories(env.pool);
     userId = await f.user();
-    documentId = await f.document(await f.subject(userId), { status: 'processing' });
+    documentId = await f.document(await f.subject(userId));
   });
 
   describe('one call', () => {
