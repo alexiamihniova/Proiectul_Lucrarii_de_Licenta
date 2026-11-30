@@ -47,6 +47,14 @@ Run from the repository root. `make help` lists everything.
 
 Before you say a task is done: `make lint && make test && make check-generated` must pass.
 
+**Temporary, until Segment 3B is done.** The LLM core specification in `backend/tests/llm/` and
+`backend/tests/llm-eval/` fails with `NOT_IMPLEMENTED` against the stubs, so it is excluded from
+`make test` and runs with `make test-llm` (CI job `llm-spec`, non-blocking). **Segment 3B must remove
+the exclusion**: delete `backend/vitest.llm.config.ts`, the `test:llm` script, the `test-llm` make
+target, the `exclude` entries in `backend/vitest.config.ts` and the `llm-spec` job in
+`.github/workflows/ci.yml`, then delete this paragraph. When 3B is finished, `make test` includes
+the LLM tests and passes.
+
 Backend tests need a PostgreSQL database at `TEST_DATABASE_URL`; they drop and recreate every
 table in it. Without Docker, use a local PostgreSQL (`make db-create`); the Compose stack is
 verified by the `compose` job in CI.
@@ -146,7 +154,7 @@ segment implements and what it must export for the others.
 | 0 | Foundation (done) | `core`, `db`, all stubs | Schema, contracts, config, `LLMClient` interface and fake, infrastructure | — |
 | 1 | Accounts (done) | `auth` | Registration, login, logout, session JWT in httpOnly cookie, the global auth hook and `request.user`, lock after 5 failures, password reset tokens, preferences, data export, account deletion, initial admin. Specification: `docs/design/auth.md`, `docs/design/auth-tests.md`, `backend/tests/auth/`; review list: `docs/design/auth-checklist.md` | RF1, RF2, RF18, RF20; C-11, C-12, C-17, C-23, C-24; UC-01, 02, 03, 11, 12 |
 | 2 | Document processing (2A design and tests, 2B implementation, 2C the queue in the worker: done) | `documents` | Subjects CRUD, upload validation and storage, daily quota, text extraction and cleaning, structured text (paragraphs, sentences, passages: ADR-0013), document state machine, soft delete, the worker tasks (`documentsWorkerTasks`, written in 2B and registered in `worker.ts` by 2C), deleting a deleted account's files (Q43, done). Specification: `docs/design/documents.md`, `docs/design/documents-tests.md`, `backend/tests/documents/`; review list: `docs/design/documents-checklist.md` | RF3–RF6; C-02, C-03, C-07, C-08, C-09, C-10; UC-04 |
-| 3 | LLM core | `llm`, `analysis` | Real `LLMClient`, retries and `llm_calls` journal, concept extraction, **source verification**, concept management | RF7–RF9, RF23 (journal writes); C-06, C-14, C-22; UC-05, UC-17 |
+| 3 | LLM core (3A design and tests: done; 3B implementation) | `llm`, `analysis` | Real `LLMClient`, retries and `llm_calls` journal, concept extraction, **source verification**, concept management | RF7–RF9, RF23 (journal writes); C-06, C-14, C-22; UC-05, UC-17 |
 | 4 | Materials and tests | `content` | Material generation with rules R1–R5, tests (configure, answer, evaluate, result), reports | RF10–RF13; C-04, C-05, C-13, C-15, C-19; UC-06, 07, 08 |
 | 5 | Mastery and SM-2 | `mastery` | Mastery formula, SM-2, progress views, review queue and session, confetti flag | RF14–RF17; UC-09, UC-10 |
 | 6 | Interface | `frontend/` | All screens (dialog map D1–D15), state polling, accessibility | RF5 viewer, RF17, RNF11, RNF13, RNF16 |
@@ -169,8 +177,10 @@ Allowed dependency direction between modules (no cycles):
 
 - LLM: Gemini API, plan gratuit — vezi docs/ADR/0012-furnizor-llm.md. Orice segment care atinge
   generarea respectă constrângerile de acolo (cotă comună mică, 429, fără date personale în
-  prompturi, grupare, generare la cerere, rezervă clasică). „Rezerva clasică” nu este încă
-  definită: nu o implementa și nu începe Segmentele 3–4 până când autoarea o definește.
+  prompturi, grupare, generare la cerere, rezervă clasică). „Rezerva clasică” este definită în
+  `docs/design/llm.md`, secțiunea 8; implementarea ei este a Segmentului 3B (extragerea) și a
+  Segmentului 4 (materialele). Numele autoritare (`LLMClient`, `GeminiClient`, `FakeLLMClient`,
+  `LlmService`) sunt în `llm.md`, secțiunea 0.
 
 ## Before starting a segment
 

@@ -64,6 +64,43 @@ jobs:
           git diff --exit-code -- drizzle
           test -z "$(git status --porcelain -- drizzle)"
 
+  # TEMPORARY (Segment 3A → 3B). The LLM core specification in backend/tests/llm/ and
+  # backend/tests/llm-eval/ fails with NOT_IMPLEMENTED until Segment 3B implements the llm and
+  # analysis modules, so it runs here without blocking merges.
+  # Segment 3B: when it passes, delete this job (the tests then run in the `backend` job).
+  llm-spec:
+    name: LLM core specification (expected to fail until Segment 3B)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: recap
+          POSTGRES_PASSWORD: recap
+          POSTGRES_DB: recap_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recap -d recap_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgres://recap:recap@localhost:5432/recap_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: LLM core specification
+        run: npm run test:llm
+
   frontend:
     name: Frontend (lint, tests, build)
     runs-on: ubuntu-latest

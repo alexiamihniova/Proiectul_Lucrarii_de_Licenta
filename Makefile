@@ -20,7 +20,7 @@ endif
 
 .DEFAULT_GOAL := help
 .PHONY: help install env up down logs ps dev dev-backend dev-worker dev-frontend db-create \
-        migrate migrate-down migrate-status seed admin verify-worker eval-llm test test-backend test-frontend lint format \
+        migrate migrate-down migrate-status seed admin verify-worker eval-llm test test-backend test-frontend test-llm lint format \
         typecheck openapi check-generated
 
 help: ## Show this help
@@ -102,6 +102,9 @@ test-backend: .env
 
 test-frontend:
 	$(FRONTEND) test
+
+test-llm: .env ## TEMPORARY: the LLM core specification (fails until Segment 3B; then part of `make test`)
+	$(BACKEND) run test:llm
 
 lint: ## ESLint, Prettier and the TypeScript compiler, backend and frontend
 	$(BACKEND) run lint

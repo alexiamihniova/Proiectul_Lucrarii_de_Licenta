@@ -34,23 +34,24 @@ function expectExactSentence(quote: string) {
 }
 
 describe('classic extraction of concepts', () => {
-  const concepts = classicExtractConcepts(SENTENCES);
+  const found = () => classicExtractConcepts(SENTENCES);
 
   it('finds concepts in a small course, and all of them are on the course', () => {
+    const concepts = found();
     expect(concepts.length).toBeGreaterThan(0);
     const names = concepts.map((c) => normalizeForMatch(c.name));
     expect(names.some((n) => n.includes('primar'))).toBe(true);
   });
 
   it('every definition quote is an EXACT sentence of the document and contains the name of the concept', () => {
-    for (const concept of concepts) {
+    for (const concept of found()) {
       expectExactSentence(concept.quote);
       expect(normalizeForMatch(concept.quote)).toContain(normalizeForMatch(concept.name));
     }
   });
 
   it('every concept points to passages where its sentence really is, and passes the source verification', () => {
-    for (const concept of concepts) {
+    for (const concept of found()) {
       expect(concept.passageIds.length).toBeGreaterThan(0);
       const passages = DATABASE_COURSE.map((_, i) => ({
         id: 100 + i,
@@ -67,7 +68,7 @@ describe('classic extraction of concepts', () => {
 
   it('names fit the schema (1–80 characters), definitions at most 300, no duplicates', () => {
     const seen = new Set<string>();
-    for (const concept of concepts) {
+    for (const concept of found()) {
       expect(concept.name.length).toBeGreaterThanOrEqual(1);
       expect(concept.name.length).toBeLessThanOrEqual(80);
       expect(concept.definition.length).toBeLessThanOrEqual(300);
