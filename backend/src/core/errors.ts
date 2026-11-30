@@ -126,6 +126,15 @@ export const ERRORS = {
     message:
       'Serviciul de analiză nu este disponibil acum. Poți continua cu materialele existente; încearcă din nou mai târziu.',
   },
+  /**
+   * Quota or rate limit reached (Q44, Q56). details = { scope: 'rate' | 'project' | 'user',
+   * resets_at?, fallback_available }. The classic fallback is offered (docs/design/llm.md §8).
+   */
+  LLM_QUOTA_EXHAUSTED: {
+    status: 429,
+    message:
+      'Limita zilnică de generare a fost atinsă. Poți relua mai târziu sau poți folosi generarea clasică, fără model.',
+  },
   SOURCE_NOT_VERIFIED: {
     status: 422,
     srs: 'M09',

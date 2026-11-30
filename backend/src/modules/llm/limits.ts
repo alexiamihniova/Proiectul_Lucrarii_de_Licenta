@@ -1,0 +1,99 @@
+import { AppError } from '../../core/errors.js';
+import type { LlmOperation } from '../../core/domain.js';
+import type { WorkClock } from '../documents/types.js';
+
+/**
+ * Quotas, rate limiter and their configuration (docs/design/llm.md §3). Types and stubs only
+ * (Segment 3A): the behaviour is written by 3B and defined by `tests/llm/`.
+ *
+ * No Gemini limit is written in code: every number below comes from configuration.
+ */
+
+/** Everything the service needs from configuration, as plain numbers (the tests build it by hand). */
+export interface LlmLimits {
+  /** Requests per minute of the model (token bucket). */
+  rpm: number;
+  /** Requests per day of the model, as shown in AI Studio. */
+  modelRpd: number;
+  /** Share of `modelRpd` this application may use, in percent (Q44: 80). */
+  projectBudgetPercent: number;
+  /** Calls per user per day (Q44: 60). */
+  userCallsPerDay: number;
+  /** Time zone in which the provider's day starts; the user's day uses Europe/Chisinau. */
+  quotaDayTimezone: string;
+  /** How long a call may wait for a place in the limiter (Q56: 300 s by default). */
+  rateWaitMaxMs: number;
+  /** Retries after a per-minute 429, separate from the 2 retries of C-14. */
+  rateLimitRetries: number;
+  backoffBaseMs: number;
+  backoffMaxMs: number;
+  /** Upper bound for all attempts of one logical request (proposal: 6). */
+  maxAttemptsTotal: number;
+}
+
+/** Time and chance, injected so that tests control them. */
+export interface Clock {
+  now(): Date;
+  /** Resolves after `ms` of (possibly simulated) time; rejects with the signal's reason when aborted. */
+  sleep(ms: number, signal?: AbortSignal): Promise<void>;
+  /** In [0, 1). Used for the jitter of the backoff. */
+  random(): number;
+}
+
+export const systemClock: Clock = {
+  now: () => new Date(),
+  sleep: (ms, signal) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, ms);
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        },
+        { once: true },
+      );
+    }),
+  random: Math.random,
+};
+
+/** Token bucket per process. `acquire` waits for a token, at most `maxWaitMs`. */
+export interface RateLimiter {
+  /**
+   * Resolves with the time spent waiting. Past `maxWaitMs` it throws
+   * `AppError('LLM_QUOTA_EXHAUSTED', { scope: 'rate', fallback_available: true })`.
+   * Calls `work.pause()` while waiting and `work.resume()` when it returns (Q56).
+   */
+  acquire(signal?: AbortSignal, work?: WorkClock): Promise<{ waitedMs: number }>;
+}
+
+export function createRateLimiter(_options: {
+  rpm: number;
+  maxWaitMs: number;
+  clock: Clock;
+}): RateLimiter {
+  // STUB (Segment 3A): implemented by 3B.
+  throw new AppError('NOT_IMPLEMENTED');
+}
+
+export type QuotaScope = 'rate' | 'project' | 'user';
+
+/** The place held for one call, from the moment it is checked until its outcome is known. */
+export interface Reservation {
+  /** Id of the `llm_calls` row reserved (`status = 'error'`, `error_code = 'PENDING'`). */
+  callId: number;
+}
+
+/**
+ * Checks and reserves the daily quotas atomically (advisory locks, project first, then user) and
+ * inserts the `PENDING` row. Throws `AppError('LLM_QUOTA_EXHAUSTED', { scope, resets_at, … })`.
+ */
+export interface QuotaGuard {
+  reserve(call: {
+    userId: number | null;
+    documentId: number | null;
+    operation: LlmOperation;
+    attempt: number;
+    promptVersion: string;
+  }): Promise<Reservation>;
+}

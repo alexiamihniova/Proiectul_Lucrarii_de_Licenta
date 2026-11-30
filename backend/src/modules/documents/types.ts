@@ -141,7 +141,21 @@ export const CHARACTERS_PER_PAGE = 3000;
  * imports the analysis module: src/app.ts and src/worker.ts pass the function in. It resolves
  * → the document becomes `ready`; it throws an `AppError` → `error` with that code.
  */
-export type AnalyseDocument = (input: { documentId: number }, signal: AbortSignal) => Promise<void>;
+export type AnalyseDocument = (
+  input: { documentId: number },
+  signal: AbortSignal,
+  /** Segment 3 (docs/design/llm.md §1): optional until 3B makes `processClaimed` pass it. */
+  clock?: WorkClock,
+) => Promise<void>;
+
+/**
+ * The 60 s limit of the analysis counts only real work (Q53, Q56). The analysis calls `pause()`
+ * while it waits for a place in the rate limiter and `resume()` when its request leaves.
+ */
+export interface WorkClock {
+  pause(): void;
+  resume(): void;
+}
 
 // --- service --------------------------------------------------------------------------------
 
@@ -248,6 +262,12 @@ export interface DocumentsService {
    * document does not exist, is deleted or has no stored text. Never use it to serve a request.
    */
   getStructureForAnalysis(documentId: number): Promise<DocumentStructure | null>;
+  /**
+   * Segment 3 (docs/design/llm.md §1). The owner and the subject of a document that is being
+   * analysed, or `null` when it does not exist or is deleted. `userId` only serves the quota of
+   * model calls; it never goes into a prompt. Stub until 3B.
+   */
+  getDocumentForAnalysis(documentId: number): Promise<{ userId: number; subjectId: number } | null>;
 
   // background work (design 4, 9)
   /** Claims the oldest queued document and processes it. `false` when the queue is empty. */

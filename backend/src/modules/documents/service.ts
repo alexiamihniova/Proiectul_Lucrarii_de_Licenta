@@ -488,6 +488,11 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
 
     getStructureForAnalysis: (documentId) => repository.structureOf(documentId),
 
+    // STUB (Segment 3A): implemented by 3B, with the repository query it needs.
+    getDocumentForAnalysis: () => {
+      throw new AppError('NOT_IMPLEMENTED');
+    },
+
     // background work (design 4, 9)
     async processNextDocument(signal) {
       const started = nextDocumentStatus('queued', 'processing_started');

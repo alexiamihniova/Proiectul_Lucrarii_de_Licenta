@@ -18,7 +18,9 @@ C-06, C-14, C-15, C-22 · ADR-0009, ADR-0012, ADR-0013 · Q44, Q47, Q51–Q53, Q
 | `LlmService` | serviciul peste client: limitator, cote, reîncercări, jurnal (3B) |
 | `RateLimiter`, `QuotaGuard` | token bucket și numărătoarea cotelor, în `modules/llm/` |
 | `verifySource`, `decideMaterial`, `decideConcept`, `normalizeForMatch` | funcții pure în `modules/analysis/` |
-| `classicGenerate…` | rezerva clasică, în `modules/analysis/classic/` (extragere) și `modules/content/` (materiale, Segmentul 4) |
+| `classicExtractConcepts`, `classicFlashcards`, `classicCloze`, `classicSummary` | rezerva clasică: funcții pure în `modules/analysis/classic.ts`; `content` (Segmentul 4) le apelează prin serviciul `analysis` |
+| `selectConcepts` | partea pură a extragerii: id-uri valide, deduplicare, limită (`analysis/concepts.ts`) |
+| `createLlmService`, `createRateLimiter`, `QuotaGuard`, `Clock` | `modules/llm/call-service.ts` și `limits.ts` |
 
 Numele `LlmProvider` și `FakeProvider` din promptul Segmentului 3A sunt greșeli de formulare.
 
@@ -97,8 +99,7 @@ Ce se adaugă (modificare compatibilă, 3A scrie tipurile, 3B le implementează)
   orice instrument (căutare, execuție de cod). Un singur SDK permis: `@google/genai`; nu se adaugă fără o
   justificare în commit (regula 12), alternativa fiind `fetch` către REST, mai simplă și fără dependență.
   **Propunere: `fetch`**, fiindcă trei metode nu justifică un SDK.
-- `FakeLLMClient` rămâne cum este; în 3A primește doar `enqueue` pentru erori noi (`quota_exhausted`) și
-  `usage` programabilă. Testele nu apelează niciodată API-ul real.
+- `FakeLLMClient` rămâne cum este; în 3A `enqueue` primește și `quota_exhausted` și `retryAfterMs`. Testele nu apelează niciodată API-ul real.
 
 ## 3. Cote și limitator
 
@@ -161,7 +162,7 @@ C-14 (JSON invalid), dar împreună nu depășesc `LLM_MAX_ATTEMPTS_TOTAL` (prop
 
 ## 5. Verificarea surselor (RB1), modul pur
 
-`verifySource({ passages, passageId, documentId, quote })` este **funcție pură** în `analysis` (fără acces la
+`verifySource({ passages, passageId, quote })` este **funcție pură** în `analysis` (fără acces la
 bază: apelantul încarcă pasajele documentului, o citire prin `documents`; regula 7: o singură implementare,
 `content` o apelează). Întoarce `{ c2: boolean, c3: boolean }`.
 

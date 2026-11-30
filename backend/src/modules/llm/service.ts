@@ -17,6 +17,8 @@ import { FakeLLMClient } from './fake.js';
 export * from './client.js';
 export * from './schemas.js';
 export { FakeLLMClient } from './fake.js';
+export * from './limits.js';
+export * from './call-service.js';
 export type { FakeLLMCall } from './fake.js';
 
 export function createLlmClient(config: Config): LLMClient {

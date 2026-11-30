@@ -75,8 +75,10 @@ export type LLMErrorKind =
   | 'timeout'
   /** The reply is not JSON or does not match the *Output schema (R1). → 'invalid_response' */
   | 'invalid_response'
-  /** Provider rate limit. → 'error' */
+  /** Provider rate limit per minute: worth retrying after a pause. → 'error' */
   | 'rate_limited'
+  /** Provider daily quota: retrying the same day is pointless. → 'error' (docs/design/llm.md §3) */
+  | 'quota_exhausted'
   /** Network failure, 5xx, authentication or any other provider error. → 'error' */
   | 'unavailable';
 
@@ -89,6 +91,8 @@ export class LLMError extends Error {
     readonly providerCode?: string,
     /** Usage consumed by the failed request, when the provider reports it. */
     readonly usage?: Partial<LLMUsage>,
+    /** Pause asked for by the provider (Retry-After), in milliseconds. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'LLMError';

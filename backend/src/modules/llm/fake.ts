@@ -15,7 +15,7 @@ export interface FakeLLMCall {
   options?: LLMCallOptions;
 }
 
-type Scripted = { error: LLMErrorKind } | { output: unknown };
+type Scripted = { error: LLMErrorKind; retryAfterMs?: number } | { output: unknown };
 
 /**
  * Deterministic in-memory LLMClient for tests and for local development without a key
@@ -142,6 +142,8 @@ export class FakeLLMClient implements LLMClient {
         operation,
         `fake: scripted ${next.error}`,
         `FAKE_${next.error.toUpperCase()}`,
+        undefined,
+        next.retryAfterMs,
       );
     }
     const parsed = schema.safeParse(next ? next.output : build());
