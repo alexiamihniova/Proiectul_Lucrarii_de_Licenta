@@ -48,9 +48,9 @@ describe('LlmService', () => {
         status: 'success',
         error_code: null,
         attempt: 1,
-        user_id: userId,
-        document_id: documentId,
       });
+      expect(Number(rows[0]!.user_id)).toBe(userId);
+      expect(Number(rows[0]!.document_id)).toBe(documentId);
       expect(Number(rows[0]!.input_tokens)).toBeGreaterThan(0);
       expect(Number(rows[0]!.output_tokens)).toBeGreaterThan(0);
     });
@@ -127,7 +127,10 @@ describe('LlmService', () => {
         .enqueue('extract_concepts', { error: 'rate_limited' });
       await env.service({ backoffBaseMs: 1000 }).extractConcepts(ctx(), input);
       expect(env.clock.sleeps).toEqual([1000, 2000]);
-      expect((await env.journal()).map((r) => r.status)).toEqual(['error', 'error', 'success']);
+      const rows = await env.journal();
+      expect(rows.map((r) => r.status)).toEqual(['error', 'error', 'success']);
+      // a resend after a 429 is the same attempt (C-06: attempt is 1–3, a database constraint)
+      expect(rows.map((r) => r.attempt)).toEqual([1, 1, 1]);
     });
 
     it('the backoff has a ceiling', async () => {

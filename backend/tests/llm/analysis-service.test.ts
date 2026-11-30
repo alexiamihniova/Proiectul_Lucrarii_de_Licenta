@@ -91,7 +91,7 @@ describe('analyseDocument', () => {
     expect(concepts.length).toBeGreaterThan(0);
     for (const row of concepts) {
       expect(row.origin).toBe('model');
-      expect(row.subject_id).toBe(doc.subjectId);
+      expect(Number(row.subject_id)).toBe(doc.subjectId);
     }
     const realIds = new Set(doc.passages.map((p) => p.id));
     const saved = await links();

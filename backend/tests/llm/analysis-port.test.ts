@@ -157,8 +157,8 @@ describe('the document queue with the real analysis', () => {
   });
 
   it('time spent waiting for the rate limiter does not count against the 60 s limit (Q53, Q56)', async () => {
-    // limit of 1 s for the analysis; the limiter makes the second batch wait about 2 s
-    const slow = await buildDocumentsTestApp({ DOCUMENT_PROCESSING_TIMEOUT_SECONDS: '1' });
+    // limit of 4 s for the analysis; the second batch waits about 5 s in the limiter
+    const slow = await buildDocumentsTestApp({ DOCUMENT_PROCESSING_TIMEOUT_SECONDS: '4' });
     try {
       fake = new FakeLLMClient();
       const slowUser = await registerStudent(slow.app);
@@ -166,12 +166,12 @@ describe('the document queue with the real analysis', () => {
       const id = await upload(slow.app, slowUser, slowSubject);
       startRealWorker({
         env: slow,
-        limits: { rpm: 30, rateWaitMaxMs: 30_000 },
-        batchMaxChars: 1500,
+        limits: { rpm: 12, rateWaitMaxMs: 60_000 },
+        batchMaxChars: 4500,
       });
       await waitFor(
         async () => (await documentRow(slow.pool, id))?.status === 'ready',
-        15_000,
+        40_000,
         'ready although the wait was longer than the limit',
       );
       expect(fake.calls.length).toBeGreaterThan(1);
@@ -180,7 +180,7 @@ describe('the document queue with the real analysis', () => {
       worker = undefined;
       await slow.close();
     }
-  });
+  }, 60_000);
 
   it('a wait over its own cap ends in "error" with LLM_QUOTA_EXHAUSTED (Q56)', async () => {
     fake = new FakeLLMClient();

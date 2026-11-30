@@ -202,7 +202,8 @@ calculate doar dacă regulile anterioare nu au decis (cost), dar funcția pură 
 
 **Reîncercări (C-14).** C1 = nu → se reîncearcă cererea de cel mult **2** ori (3 încercări în total, `LLM_MAX_ATTEMPTS`);
 după a treia eșuare, `AppError('LLM_UNAVAILABLE')` (M07) și **nu se modifică datele existente**. Fiecare
-încercare este un rând `llm_calls` cu `attempt` 1–3 (C-06). A2 nu declanșează reîncercare (C-15): materialul
+încercare este un rând `llm_calls` cu `attempt` 1–3 (C-06; constrângerea bazei de date este `between 1 and 3`). O retrimitere după 429
+face parte din **aceeași încercare**: rândul ei are același `attempt`, deci un rând poate repeta numărul încercării. A2 nu declanșează reîncercare (C-15): materialul
 respins nu se salvează și nu se afișează; se numără în `items_received` fără `items_accepted`.
 
 ## 7. Extragerea conceptelor (RF7)

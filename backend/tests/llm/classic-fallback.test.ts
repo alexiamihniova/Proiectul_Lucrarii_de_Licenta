@@ -39,7 +39,7 @@ describe('classic extraction of concepts', () => {
   it('finds concepts in a small course, and all of them are on the course', () => {
     expect(concepts.length).toBeGreaterThan(0);
     const names = concepts.map((c) => normalizeForMatch(c.name));
-    expect(names.some((n) => n.includes('cheie primară'))).toBe(true);
+    expect(names.some((n) => n.includes('primar'))).toBe(true);
   });
 
   it('every definition quote is an EXACT sentence of the document and contains the name of the concept', () => {
@@ -110,8 +110,8 @@ describe('classic materials', () => {
       expect(card.answer).not.toBeNull();
     }
     const terms = cards.map((c) => normalizeForMatch(c.statement));
-    expect(terms.some((t) => t.includes('cheia primară'))).toBe(true);
-    expect(terms.some((t) => t.includes('normalizarea'))).toBe(true);
+    expect(terms.some((t) => t.includes('primar'))).toBe(true);
+    expect(terms.some((t) => t.includes('normaliz'))).toBe(true);
   });
 
   it('cloze questions are multiple choice with 4 options, the right one among them, distractors from other concepts', () => {

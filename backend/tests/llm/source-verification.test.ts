@@ -9,7 +9,7 @@ describe('normalizeForMatch (Q55)', () => {
   it('lower-cases and applies Unicode NFC', () => {
     expect(normalizeForMatch('CHEIA Primară')).toBe('cheia primară');
     // "ă" written as "a" + combining breve becomes the single character
-    expect(normalizeForMatch('priămară')).toBe('primară');
+    expect(normalizeForMatch('primar\u0061\u0306')).toBe('primar\u0103');
   });
 
   it('turns runs of spaces and line breaks into one space and trims the ends', () => {

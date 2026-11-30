@@ -9,9 +9,13 @@ import type { Clock, LlmLimits, LlmService } from '../../src/modules/llm/service
 import { createTestPool, factories, truncateAll } from '../helpers/db.js';
 import { testConfig } from '../helpers/env.js';
 
-/** A clock that only moves when the code sleeps or the test says so; sleeping is instant. */
+/**
+ * A clock with VIRTUAL time: it only moves when the code sleeps (the earliest sleeper wakes up
+ * first, on the next turn of the event loop, after every caller that is running at the same
+ * moment has registered its own sleep) or when the test says so. No real waiting.
+ */
 export interface TestClock extends Clock {
-  /** Every sleep the code asked for, in milliseconds, in order. */
+  /** Every sleep the code asked for, in milliseconds, in order of the calls. */
   sleeps: number[];
   advance(ms: number): void;
   set(date: Date): void;
@@ -19,14 +23,41 @@ export interface TestClock extends Clock {
 
 export function testClock(start = new Date('2026-12-01T10:00:00Z')): TestClock {
   let current = start.getTime();
+  const timers: { at: number; wake: () => void }[] = [];
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    setImmediate(() => {
+      scheduled = false;
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      if (!next) return;
+      current = Math.max(current, next.at);
+      next.wake();
+      if (timers.length > 0) schedule();
+    });
+  };
   const clock: TestClock = {
     sleeps: [],
     now: () => new Date(current),
-    sleep: async (ms, signal) => {
-      signal?.throwIfAborted();
-      clock.sleeps.push(ms);
-      current += ms;
-    },
+    sleep: (ms, signal) =>
+      new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) return reject(signal.reason);
+        clock.sleeps.push(ms);
+        const timer = { at: current + ms, wake: resolve };
+        timers.push(timer);
+        signal?.addEventListener(
+          'abort',
+          () => {
+            const index = timers.indexOf(timer);
+            if (index >= 0) timers.splice(index, 1);
+            reject(signal.reason);
+          },
+          { once: true },
+        );
+        schedule();
+      }),
     random: () => 0.5, // jitter factor 0.5 + 0.5 = 1: the backoff is exactly base · 2^n
     advance: (ms) => void (current += ms),
     set: (date) => void (current = date.getTime()),
@@ -166,9 +197,11 @@ export const DATABASE_COURSE: string[][] = [
   [
     'Cheia străină este o coloană care face trimitere la cheia primară a altui tabel.',
     'Operația JOIN combină rânduri din două tabele pe baza unei condiții comune.',
+    'Indexul este o structură de date care accelerează căutarea în tabel.',
   ],
   [
     'Normalizarea reprezintă procesul de organizare a datelor pentru a reduce redundanța.',
     'Normalizarea elimină anomaliile de actualizare și de ștergere.',
+    'Tranzacția reprezintă o secvență de operații tratată ca o unitate.',
   ],
 ];
