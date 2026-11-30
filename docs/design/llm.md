@@ -1,5 +1,7 @@
 # Proiectare: nucleul LLM (Segmentul 3)
 
+Stare: proiectare și teste predate la sfârșitul Segmentului 3A (28.11.2026); implementarea este a Segmentului 3B.
+
 Document autoritar pentru Segmentul 3B (implementarea). Testele din `backend/tests/llm/` și
 `backend/tests/llm-eval/` sunt contractul; `docs/design/llm-tests.md` le leagă de cerințe, iar
 `docs/design/llm-checklist.md` este lista de recenzie. Dacă documentul și un test se contrazic, testul
