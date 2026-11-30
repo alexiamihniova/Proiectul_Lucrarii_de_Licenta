@@ -720,6 +720,41 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   `FOR UPDATE SKIP LOCKED`, dar nu s-a verificat în Compose.
 ---
 
+### Q55. Normalizarea citatului pentru verificarea sursei (C3)
+
+- **Decizie (28.11.2026).** Potrivire **strictă**, cu aceste transformări aplicate în același fel
+  citatului și pasajului, și nimic în plus:
+  1. Unicode NFC și minuscule;
+  2. spații multiple și întreruperi de rând → un singur spațiu (și capetele se taie);
+  3. ghilimele și liniuțe tipografice → ASCII (`“ ” „ « »` → `"`, `‘ ’` → `'`, `– — −` → `-`);
+  4. ligaturi PDF (ﬁ, ﬂ, ﬀ, ﬃ, ﬄ) → literele componente;
+  5. cuvinte rupte cu cratimă la capăt de rând (`-` urmat de întrerupere de rând) → cuvântul întreg;
+  6. ş și ţ cu sedilă (U+015F, U+0163) → ș și ț cu virgulă (U+0219, U+021B); la fel pentru Ş, Ţ.
+- **Diacriticele NU se elimină:** „tara” nu se potrivește cu „țara”. Un citat al modelului fără
+  diacritice este respins; este direcția sigură pentru RB1.
+- **Diferența față de Dosar.** Tabelul 4.1 spune la C3 „după normalizarea majusculelor și a
+  spațiilor”. Lista de mai sus o extinde (punctele 3–6); se actualizează C3 în teză. Lista de
+  diferențe este în `docs/design/llm.md`.
+- **Deschis.** Potrivirea aproximativă (distanță de editare) nu se folosește. Dacă în evaluare
+  rata de respingere a citatelor corecte se dovedește mare, se reia aici.
+
+### Q56. Plafonul de așteptare în limitatorul de rată și cronometrul de 60 s
+
+- **Decizie (28.11.2026), Q53 confirmat.** Cele 60 s ale analizei (`DOCUMENT_PROCESSING_TIMEOUT_SECONDS`)
+  numără doar lucrul efectiv: extragerea textului și apelurile către model. Timpul petrecut în
+  așteptarea unui loc în limitatorul de rată NU intră în cele 60 s, dar are plafon propriu,
+  configurabil; depășirea lui dă `LLM_QUOTA_EXHAUSTED`.
+- **Valoarea implicită propusă:** `LLM_RATE_WAIT_MAX_SECONDS = 300` (5 minute), în intervalul 10–1800.
+  Justificare: la ~15 cereri pe minut (ADR-0012) și 5–6 apeluri pe document, un document așteaptă în
+  mod normal sub un minut; 300 s acoperă câteva documente puse în coadă în același timp, fără ca
+  un document să stea ore „În analiză”. Peste plafon, studentul vede un mesaj clar și poate
+  relua mai târziu sau folosi rezerva clasică.
+- **Consecință pentru 2C.** `failStuckDocuments` consideră „blocat” un document peste
+  `DOCUMENT_PROCESSING_TIMEOUT_SECONDS` de la revendicare. Cu așteptări de până la 300 s, 3B trebuie
+  să facă una din două: măsoară limita pe timpul de lucru (propus: documentul păstrează momentul
+  revendicării și ceasul „de lucru” este ținut de analiză), sau ridică pragul `failStuckDocuments` la
+  60 s + plafonul de așteptare. Alegerea este descrisă în `llm.md`, secțiunea 1.
+
 ## Confirmate (istoric)
 
 ### Q34. Parola și limita de 72 de octeți a bcrypt
