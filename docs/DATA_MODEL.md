@@ -82,6 +82,7 @@ erDiagram
         int page_count
         varchar status "queued | processing | ready | error | deleted"
         text error_reason
+        varchar analysis_method "llm | classic"
         timestamptz uploaded_at
         timestamptz processing_started_at
         timestamptz deleted_at
@@ -111,7 +112,8 @@ erDiagram
         bigint subject_id FK
         varchar name "1–80"
         varchar definition "≤300"
-        varchar origin "model | manual"
+        varchar origin "model | manual | classic"
+        boolean active "false: fără pasaje (Q57)"
         timestamptz created_at
     }
     concept_passages {
@@ -182,6 +184,7 @@ erDiagram
         varchar status
         varchar error_code
         smallint attempt "1–3"
+        varchar prompt_version
         int duration_ms
         int input_tokens
         int output_tokens
@@ -260,7 +263,7 @@ erDiagram
 |                  | text                           | `text`                               |
 | CONCEPT          | denumire                       | `name`                               |
 |                  | definiție                      | `definition`                         |
-|                  | origine (model / manual)       | `origin` (`model`, `manual`)         |
+|                  | origine (model / manual)       | `origin` (`model`, `manual`, `classic`) |
 | MATERIAL         | pasaj sursă                    | `passage_id`                         |
 |                  | tip: rezumat                   | `type` = `summary`                   |
 |                  | tip: flashcard                 | `type` = `flashcard`                 |
@@ -333,6 +336,10 @@ consemnate și în OPEN_QUESTIONS.md.
 | `documents.processing_started_at`    | Evenimentul PE include „depășire de 60 s”; workerul trebuie să știe când a pornit procesarea.        |
 | `llm_calls.user_id`                  | Dosar, C-20.                                                                                         |
 | `llm_calls.error_code`, `attempt`    | C-06: codul erorii și numărul reîncercării.                                                          |
+| `concepts.active`                    | Q57: un concept rămas fără pasaje după ștergerea unui document devine inactiv (nu se șterge); nu apare în coada de azi, în radar și în teste. |
+| `concepts.origin = 'classic'`        | `llm.md` §8: conceptele făcute cu metoda clasică de rezervă.                                         |
+| `documents.analysis_method`          | Q59: `reprocess` setează `llm` (implicit) sau `classic`; workerul citește coloana.                   |
+| `llm_calls.prompt_version`           | `llm.md` §4, §10: versiunea promptului; cheia cache-ului extragerii.                                 |
 | `llm_calls.items_received`, `items_accepted` | RF23 cere rata surselor neverificate, dar C-15 interzice salvarea materialelor respinse; rata se calculează din aceste contoare. |
 | `sentences` (tot tabelul)            | Q46, ADR-0013: textul extras se păstrează structurat (propoziții, paragrafe, pagini, poziții); SRS are doar PASAJ. |
 | `passages`: `position`               | „ordine” din SRS; `order` este cuvânt rezervat în SQL.                                               |

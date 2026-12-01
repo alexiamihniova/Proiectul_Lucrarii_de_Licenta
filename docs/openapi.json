@@ -434,7 +434,8 @@
             "type": "string",
             "enum": [
               "model",
-              "manual"
+              "manual",
+              "classic"
             ]
           },
           "passage_count": {
@@ -546,7 +547,8 @@
             "type": "string",
             "enum": [
               "model",
-              "manual"
+              "manual",
+              "classic"
             ]
           },
           "passage_count": {

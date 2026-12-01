@@ -12,9 +12,11 @@ export const REMINDER_CHANNELS = ['email', 'in_app', 'both'] as const;
 
 export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt'] as const;
 /** În coadă, În analiză, Gata, Eroare, Șters (Dosar, Tabelul 3.1). */
+/** How a document is analysed: with the model (default) or with the classic method (llm.md §8, Q59). */
+export const DOCUMENT_ANALYSIS_METHODS = ['llm', 'classic'] as const;
 export const DOCUMENT_STATUSES = ['queued', 'processing', 'ready', 'error', 'deleted'] as const;
 
-export const CONCEPT_ORIGINS = ['model', 'manual'] as const;
+export const CONCEPT_ORIGINS = ['model', 'manual', 'classic'] as const;
 
 /** rezumat, flashcard, grilă, deschisă (= „răspuns scurt”), adevărat/fals. */
 export const MATERIAL_TYPES = [
@@ -53,6 +55,7 @@ export const SETTING_KEYS = [
 export type UserRole = (typeof USER_ROLES)[number];
 export type UserStatus = (typeof USER_STATUSES)[number];
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
+export type DocumentAnalysisMethod = (typeof DOCUMENT_ANALYSIS_METHODS)[number];
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 export type MaterialType = (typeof MATERIAL_TYPES)[number];
 export type MaterialStatus = (typeof MATERIAL_STATUSES)[number];

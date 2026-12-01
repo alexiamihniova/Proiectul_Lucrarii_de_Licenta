@@ -9,7 +9,11 @@ import {
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { DOCUMENT_FORMATS, DOCUMENT_STATUSES } from '../../core/domain.js';
+import {
+  DOCUMENT_ANALYSIS_METHODS,
+  DOCUMENT_FORMATS,
+  DOCUMENT_STATUSES,
+} from '../../core/domain.js';
 import { createdAt, id, oneOf, ref, timestamptz } from './_helpers.js';
 import { users } from './accounts.js';
 
@@ -51,6 +55,8 @@ export const documents = pgTable(
     status: varchar({ length: 20 }).notNull().default('queued'),
     /** Error code from core/errors.ts (e.g. TEXT_NOT_EXTRACTABLE); set iff status = 'error'. */
     errorReason: text(),
+    /** Q59: set by reprocess, read by the worker. */
+    analysisMethod: varchar({ length: 10 }).notNull().default('llm'),
     uploadedAt: createdAt(),
     /** Not in the SRS: set on PP; lets the worker detect the 60 s timeout (PE) and stale claims. */
     processingStartedAt: timestamptz(),
@@ -63,6 +69,7 @@ export const documents = pgTable(
       .on(t.uploadedAt)
       .where(sql`${t.status} = 'queued'`),
     check('documents_format_check', oneOf(t.format, DOCUMENT_FORMATS)),
+    check('documents_analysis_method_check', oneOf(t.analysisMethod, DOCUMENT_ANALYSIS_METHODS)),
     check('documents_status_check', oneOf(t.status, DOCUMENT_STATUSES)),
     check('documents_file_name_check', sql`char_length(btrim(${t.fileName})) >= 1`),
     check('documents_size_bytes_check', sql`${t.sizeBytes} > 0`),

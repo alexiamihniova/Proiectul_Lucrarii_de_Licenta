@@ -22,6 +22,13 @@
       "when": 1795454187464,
       "tag": "0002_sentences_and_subject_name",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796121347780,
+      "tag": "0003_llm_core_columns",
+      "breakpoints": true
     }
   ]
 }

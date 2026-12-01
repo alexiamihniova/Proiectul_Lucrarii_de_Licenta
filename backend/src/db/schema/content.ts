@@ -33,6 +33,8 @@ export const concepts = pgTable(
     name: varchar({ length: 80 }).notNull(),
     definition: varchar({ length: 300 }).notNull().default(''),
     origin: varchar({ length: 20 }).notNull(),
+    /** Q57: a concept left without passages is inactive, not deleted; it returns if a passage is linked again. */
+    active: boolean().notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [

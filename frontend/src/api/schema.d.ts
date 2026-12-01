@@ -1421,7 +1421,7 @@ export interface components {
       name: string;
       definition: string;
       /** @enum {string} */
-      origin: 'model' | 'manual';
+      origin: 'model' | 'manual' | 'classic';
       passage_count: number;
       /** @description Mastery S, 0–100 (RB2) */
       mastery: number;
@@ -1458,7 +1458,7 @@ export interface components {
       name: string;
       definition: string;
       /** @enum {string} */
-      origin: 'model' | 'manual';
+      origin: 'model' | 'manual' | 'classic';
       passage_count: number;
       /** @description Mastery S, 0–100 (RB2) */
       mastery: number;

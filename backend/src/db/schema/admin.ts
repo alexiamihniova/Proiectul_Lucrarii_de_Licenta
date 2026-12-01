@@ -30,6 +30,8 @@ export const llmCalls = pgTable(
     errorCode: varchar({ length: 50 }),
     /** C-06: 1 = first try, 2–3 = retries. */
     attempt: smallint().notNull().default(1),
+    /** Version of the prompt used (llm.md §4); null for rows written before 3B and for non-model operations. */
+    promptVersion: varchar({ length: 40 }),
     durationMs: integer().notNull(),
     inputTokens: integer().notNull().default(0),
     outputTokens: integer().notNull().default(0),
