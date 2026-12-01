@@ -1,5 +1,3 @@
-import { AppError } from '../../core/errors.js';
-
 /**
  * Decision rules of the Dosar (Tabele 4.1–4.3, Figura 4.1), as pure functions.
  * docs/design/llm.md §6 (materials) and §7 (concepts).
@@ -21,12 +19,15 @@ export interface MaterialConditions {
 }
 
 /** Tabelul 4.2. The tests walk all 16 combinations. Order of testing: C1, C4, C2, C3. */
-export function decideMaterial(_conditions: MaterialConditions): {
+export function decideMaterial(conditions: MaterialConditions): {
   rule: MaterialRule;
   action: MaterialAction;
 } {
-  // STUB (Segment 3A): implemented by 3B.
-  throw new AppError('NOT_IMPLEMENTED');
+  if (!conditions.c1) return { rule: 'R1', action: 'A3' };
+  if (!conditions.c4) return { rule: 'R2', action: 'A4' };
+  if (!conditions.c2) return { rule: 'R3', action: 'A2' };
+  if (!conditions.c3) return { rule: 'R4', action: 'A2' };
+  return { rule: 'R5', action: 'A1' };
 }
 
 export type ConceptRule = 'K1' | 'K2' | 'K3' | 'K4';
@@ -35,10 +36,12 @@ export type ConceptRule = 'K1' | 'K2' | 'K3' | 'K4';
  * The adapted rule for concepts (no quote, so no C3). K1 C1=no → A3; K2 C4=no → A4 (no new
  * concept, links are added to the existing one); K3 no valid passage → A2; K4 → A1.
  */
-export function decideConcept(_conditions: Omit<MaterialConditions, 'c3'>): {
+export function decideConcept(conditions: Omit<MaterialConditions, 'c3'>): {
   rule: ConceptRule;
   action: MaterialAction;
 } {
-  // STUB (Segment 3A): implemented by 3B.
-  throw new AppError('NOT_IMPLEMENTED');
+  if (!conditions.c1) return { rule: 'K1', action: 'A3' };
+  if (!conditions.c4) return { rule: 'K2', action: 'A4' };
+  if (!conditions.c2) return { rule: 'K3', action: 'A2' };
+  return { rule: 'K4', action: 'A1' };
 }

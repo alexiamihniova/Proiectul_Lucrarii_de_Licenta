@@ -1,4 +1,4 @@
-import { AppError } from '../../core/errors.js';
+import { normalizeForMatch } from './normalize.js';
 
 /**
  * Source verification (RB1) as a pure function: the ONE implementation (rule 7), used by the
@@ -19,7 +19,11 @@ export interface SourceCheck {
   c3: boolean;
 }
 
-export function verifySource(_input: SourceCheckInput): SourceCheck {
-  // STUB (Segment 3A): implemented by 3B.
-  throw new AppError('NOT_IMPLEMENTED');
+export function verifySource(input: SourceCheckInput): SourceCheck {
+  const passage = input.passages.find((candidate) => candidate.id === input.passageId);
+  if (!passage) return { c2: false, c3: false };
+  const quote = normalizeForMatch(input.quote);
+  // an empty quote proves nothing: `includes('')` would be true for any passage
+  const c3 = quote.length > 0 && normalizeForMatch(passage.text).includes(quote);
+  return { c2: true, c3 };
 }
