@@ -128,6 +128,12 @@ aceleași rânduri.
 Reîncercările (C-14) și cele după 429 sunt apeluri și se numără. Cotele **nu** se aplică verificării sursei și
 rezervei clasice (nu apelează modelul). Valorile se citesc la fiecare cerere (RF25), nu se țin în cache.
 
+**Verificare de citire înaintea limitatorului.** Înainte de `RateLimiter.acquire`, `QuotaGuard.check` numără fără
+blocare și fără rând; un utilizator deja peste cotă (sau proiectul peste buget) este refuzat imediat și nu ocupă locuri
+în limitator, deci nu întârzie ceilalți. Autoritatea rămâne rezervarea tranzacțională de mai jos: un apel poate trece
+de `check` și să fie totuși refuzat la `reserve`. Zilele cu schimbarea orei (25 h la 25.10.2026, 23 h la 28.03.2027)
+se calculează în fusul orar, iar `resets_at` este începutul zilei următoare locale, nu „+24 h”.
+
 **Atomicitate.** Verificarea și rezervarea se fac într-o tranzacție cu `pg_advisory_xact_lock` (cheie: proiect
 pentru buget, utilizator pentru cota lui; blocările se iau în ordinea proiect → utilizator, ca să nu apară
 blocaje reciproce): `COUNT` al zilei, comparare, `INSERT` al rezervării, `COMMIT`. Două cereri simultane la

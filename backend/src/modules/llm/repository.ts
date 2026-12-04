@@ -27,9 +27,18 @@ export interface QuotaReservationInput {
   userDailyLimit: number;
 }
 
+export interface QuotaRefusal {
+  scope: 'project' | 'user';
+  resetsAt: Date;
+}
+
+export type QuotaCheckInput = Pick<
+  QuotaReservationInput,
+  'userId' | 'now' | 'providerTimezone' | 'userTimezone' | 'projectDailyLimit' | 'userDailyLimit'
+>;
+
 export type QuotaReservationResult =
-  | { kind: 'reserved'; callId: number }
-  | { kind: 'refused'; scope: 'project' | 'user'; resetsAt: Date };
+  { kind: 'reserved'; callId: number } | ({ kind: 'refused' } & QuotaRefusal);
 
 export function createLlmRepository(db: Database) {
   const orm = db.orm;
@@ -51,12 +60,57 @@ export function createLlmRepository(db: Database) {
     return { startsAt: new Date(row.starts_at), resetsAt: new Date(row.resets_at) };
   }
 
+  /** Counts the day's rows (any status) against the limits; null when there is room. */
+  async function refusal(
+    executor: Pick<typeof orm, 'execute' | 'select'>,
+    input: QuotaCheckInput,
+  ): Promise<QuotaRefusal | null> {
+    const projectDay = await dayWindow(executor, input.now, input.providerTimezone);
+    const [projectRow] = await executor
+      .select({ total: count() })
+      .from(llmCalls)
+      .where(
+        and(
+          gte(llmCalls.createdAt, projectDay.startsAt),
+          lt(llmCalls.createdAt, projectDay.resetsAt),
+        ),
+      );
+    if ((projectRow?.total ?? 0) >= input.projectDailyLimit) {
+      return { scope: 'project', resetsAt: projectDay.resetsAt };
+    }
+    if (input.userId === null) return null;
+    const userDay = await dayWindow(executor, input.now, input.userTimezone);
+    const [userRow] = await executor
+      .select({ total: count() })
+      .from(llmCalls)
+      .where(
+        and(
+          eq(llmCalls.userId, input.userId),
+          gte(llmCalls.createdAt, userDay.startsAt),
+          lt(llmCalls.createdAt, userDay.resetsAt),
+        ),
+      );
+    if ((userRow?.total ?? 0) >= input.userDailyLimit) {
+      return { scope: 'user', resetsAt: userDay.resetsAt };
+    }
+    return null;
+  }
+
   return {
     /**
+     * Read-only: would a call be refused right now? No lock, no row. Used to refuse quickly,
+     * before the rate limiter; the reservation below stays the authority.
+     */
+    async checkQuota(input: QuotaCheckInput): Promise<QuotaRefusal | null> {
+      return refusal(orm, input);
+    },
+
+    /**
      * Checks the project budget and the user's quota and inserts the PENDING row, in one
-     * transaction under advisory locks (project first, then user, always in that order, so two
-     * requests cannot wait for each other). Rows of the day are counted whatever their status:
-     * a retry, a failed call and a call left PENDING by a dead worker are all calls.
+     * transaction under `pg_advisory_xact_lock` (transaction-level, released at commit; project
+     * first, then user, always in that order, so two requests cannot wait for each other). Rows
+     * of the day are counted whatever their status: a retry, a failed call and a call left
+     * PENDING by a dead worker are all calls.
      */
     async reserveCall(input: QuotaReservationInput): Promise<QuotaReservationResult> {
       return orm.transaction(async (tx) => {
@@ -66,38 +120,8 @@ export function createLlmRepository(db: Database) {
             sql`select pg_advisory_xact_lock(hashtextextended(${`llm:user:${input.userId}`}, 0))`,
           );
         }
-
-        const projectDay = await dayWindow(tx, input.now, input.providerTimezone);
-        const [projectRow] = await tx
-          .select({ total: count() })
-          .from(llmCalls)
-          .where(
-            and(
-              gte(llmCalls.createdAt, projectDay.startsAt),
-              lt(llmCalls.createdAt, projectDay.resetsAt),
-            ),
-          );
-        if ((projectRow?.total ?? 0) >= input.projectDailyLimit) {
-          return { kind: 'refused', scope: 'project', resetsAt: projectDay.resetsAt } as const;
-        }
-
-        if (input.userId !== null) {
-          const userDay = await dayWindow(tx, input.now, input.userTimezone);
-          const [userRow] = await tx
-            .select({ total: count() })
-            .from(llmCalls)
-            .where(
-              and(
-                eq(llmCalls.userId, input.userId),
-                gte(llmCalls.createdAt, userDay.startsAt),
-                lt(llmCalls.createdAt, userDay.resetsAt),
-              ),
-            );
-          if ((userRow?.total ?? 0) >= input.userDailyLimit) {
-            return { kind: 'refused', scope: 'user', resetsAt: userDay.resetsAt } as const;
-          }
-        }
-
+        const refused = await refusal(tx, input);
+        if (refused) return { kind: 'refused', ...refused } as const;
         const [row] = await tx
           .insert(llmCalls)
           .values({

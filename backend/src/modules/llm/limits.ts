@@ -118,6 +118,13 @@ export interface Reservation {
  * inserts the `PENDING` row. Throws `AppError('LLM_QUOTA_EXHAUSTED', { scope, resets_at, … })`.
  */
 export interface QuotaGuard {
+  /**
+   * Read-only look at the quotas: throws the same `LLM_QUOTA_EXHAUSTED` as `reserve` when a
+   * limit is already reached, without a lock and without a row. Called BEFORE the rate limiter,
+   * so that a user over the quota takes no place in the queue of the others. Only `reserve`
+   * is the authority: a call may pass here and still be refused there.
+   */
+  check(call: { userId: number | null }): Promise<void>;
   reserve(call: {
     userId: number | null;
     documentId: number | null;

@@ -20,23 +20,27 @@ export function createQuotaGuard(deps: {
   const repository = createLlmRepository(deps.db);
   const { limits, clock } = deps;
   const projectDailyLimit = Math.floor((limits.modelRpd * limits.projectBudgetPercent) / 100);
+  const refused = (scope: 'project' | 'user', resetsAt: Date) =>
+    new AppError('LLM_QUOTA_EXHAUSTED', {
+      scope,
+      resets_at: resetsAt.toISOString(),
+      fallback_available: true,
+    });
+  const common = () => ({
+    now: clock.now(),
+    providerTimezone: limits.quotaDayTimezone,
+    userTimezone: USER_DAY_TIMEZONE,
+    projectDailyLimit,
+    userDailyLimit: limits.userCallsPerDay,
+  });
   return {
+    async check(call) {
+      const result = await repository.checkQuota({ userId: call.userId, ...common() });
+      if (result) throw refused(result.scope, result.resetsAt);
+    },
     async reserve(call) {
-      const result = await repository.reserveCall({
-        ...call,
-        now: clock.now(),
-        providerTimezone: limits.quotaDayTimezone,
-        userTimezone: USER_DAY_TIMEZONE,
-        projectDailyLimit,
-        userDailyLimit: limits.userCallsPerDay,
-      });
-      if (result.kind === 'refused') {
-        throw new AppError('LLM_QUOTA_EXHAUSTED', {
-          scope: result.scope,
-          resets_at: result.resetsAt.toISOString(),
-          fallback_available: true,
-        });
-      }
+      const result = await repository.reserveCall({ ...call, ...common() });
+      if (result.kind === 'refused') throw refused(result.scope, result.resetsAt);
       return { callId: result.callId };
     },
   };

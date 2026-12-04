@@ -83,4 +83,54 @@ describe('QuotaGuard', () => {
     await quota.reserve(call(null));
     await expect(quota.reserve(call(null))).resolves.toBeDefined();
   });
+  describe('check (read-only, before the rate limiter)', () => {
+    it('passes when there is room and writes nothing', async () => {
+      await expect(guard().check({ userId })).resolves.toBeUndefined();
+      expect(await env.journal()).toHaveLength(0);
+    });
+
+    it('refuses at once over the user quota, with the same error as reserve, and writes nothing', async () => {
+      const quota = guard({ userCallsPerDay: 1 });
+      await quota.reserve(call());
+      const error = (await quota.check({ userId }).catch((e: unknown) => e)) as AppError;
+      expect(error.code).toBe('LLM_QUOTA_EXHAUSTED');
+      expect(error.details).toMatchObject({ scope: 'user', fallback_available: true });
+      expect(await env.journal()).toHaveLength(1);
+    });
+
+    it('refuses over the project budget', async () => {
+      const quota = guard({ modelRpd: 1, projectBudgetPercent: 100, userCallsPerDay: 100 });
+      await quota.reserve(call());
+      await expect(quota.check({ userId: null })).rejects.toMatchObject({
+        details: { scope: 'project' },
+      });
+    });
+  });
+
+  describe('the user day at a clock change in Europe/Chisinau (Q44)', () => {
+    const resetsAt = async (quota: ReturnType<typeof guard>) => {
+      const error = (await quota.reserve(call()).catch((e: unknown) => e)) as AppError;
+      return (error.details as { resets_at: string }).resets_at;
+    };
+
+    it('25.10.2026 has 25 hours: the day runs from 00:00 to 24:00 local, resets_at is not "+24 h"', async () => {
+      const quota = guard({ userCallsPerDay: 1 });
+      env.clock.set(new Date('2026-10-24T21:30:00Z')); // 00:30 on the 25th (EEST, UTC+3)
+      await quota.reserve(call());
+      env.clock.set(new Date('2026-10-25T21:30:00Z')); // 23:30 on the 25th (EET, UTC+2): same day
+      expect(await resetsAt(quota)).toBe('2026-10-25T22:00:00.000Z'); // 24:00 local, 25 h after the start
+      env.clock.set(new Date('2026-10-25T22:30:00Z')); // 00:30 on the 26th
+      await expect(quota.reserve(call())).resolves.toBeDefined();
+    });
+
+    it('28.03.2027 has 23 hours: the day ends 23 hours after it started', async () => {
+      const quota = guard({ userCallsPerDay: 1 });
+      env.clock.set(new Date('2027-03-27T22:30:00Z')); // 00:30 on the 28th (EET, UTC+2)
+      await quota.reserve(call());
+      env.clock.set(new Date('2027-03-28T20:30:00Z')); // 23:30 on the 28th (EEST, UTC+3): same day
+      expect(await resetsAt(quota)).toBe('2027-03-28T21:00:00.000Z'); // 24:00 local, 23 h after the start
+      env.clock.set(new Date('2027-03-28T21:30:00Z')); // 00:30 on the 29th
+      await expect(quota.reserve(call())).resolves.toBeDefined();
+    });
+  });
 });
