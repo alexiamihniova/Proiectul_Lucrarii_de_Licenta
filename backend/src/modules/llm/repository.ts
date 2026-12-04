@@ -1,5 +1,5 @@
-import { and, count, eq, gte, lt, sql } from 'drizzle-orm';
-import type { LlmOperation } from '../../core/domain.js';
+import { and, count, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import type { LlmCallStatus, LlmOperation } from '../../core/domain.js';
 import type { Database } from '../../db/client.js';
 import { llmCalls } from '../../db/schema/index.js';
 
@@ -39,6 +39,16 @@ export type QuotaCheckInput = Pick<
 
 export type QuotaReservationResult =
   { kind: 'reserved'; callId: number } | ({ kind: 'refused' } & QuotaRefusal);
+
+export interface CallOutcome {
+  status: LlmCallStatus;
+  /** Null exactly when the status is 'success' (database check). */
+  errorCode: string | null;
+  durationMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCost: number;
+}
 
 export function createLlmRepository(db: Database) {
   const orm = db.orm;
@@ -97,6 +107,50 @@ export function createLlmRepository(db: Database) {
   }
 
   return {
+    /** Writes the outcome over the PENDING row. Only counters and codes: never text. */
+    async completeCall(callId: number, outcome: CallOutcome): Promise<void> {
+      await orm
+        .update(llmCalls)
+        .set({
+          status: outcome.status,
+          errorCode: outcome.errorCode,
+          durationMs: Math.max(0, Math.round(outcome.durationMs)),
+          inputTokens: Math.max(0, Math.round(outcome.inputTokens)),
+          outputTokens: Math.max(0, Math.round(outcome.outputTokens)),
+          estimatedCost: Math.max(0, outcome.estimatedCost),
+        })
+        .where(eq(llmCalls.id, callId));
+    },
+
+    /**
+     * RF23: how many items of the reply were received and how many survived verification. Goes on
+     * the latest successful call of the document and operation that has no counters yet (the
+     * batches of one analysis run one after the other).
+     */
+    async recordItems(
+      where: { documentId: number; operation: LlmOperation },
+      items: { received: number; accepted: number },
+    ): Promise<void> {
+      const [row] = await orm
+        .select({ id: llmCalls.id })
+        .from(llmCalls)
+        .where(
+          and(
+            eq(llmCalls.documentId, where.documentId),
+            eq(llmCalls.operation, where.operation),
+            eq(llmCalls.status, 'success'),
+            isNull(llmCalls.itemsReceived),
+          ),
+        )
+        .orderBy(desc(llmCalls.id))
+        .limit(1);
+      if (!row) return;
+      await orm
+        .update(llmCalls)
+        .set({ itemsReceived: items.received, itemsAccepted: items.accepted })
+        .where(eq(llmCalls.id, row.id));
+    },
+
     /**
      * Read-only: would a call be refused right now? No lock, no row. Used to refuse quickly,
      * before the rate limiter; the reservation below stays the authority.

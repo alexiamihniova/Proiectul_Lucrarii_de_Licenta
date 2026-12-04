@@ -290,6 +290,9 @@ nou, `prompt_version varchar(20)` (coloană adăugată în 3B, cu migrare și in
 (nu există mod care să le salveze). *Test:* după un apel, nicio coloană a rândului nu conține un subșir de 30 de
 caractere din pasaje. Aceleași reguli pentru `request.log`/`app.log`.
 
+**Contoarele RF23 (`items_received`, `items_accepted`).** `LlmService.recordItems` le scrie pe ultimul apel reușit al
+documentului care nu are încă contoare; loturile unei analize rulează unul după altul, deci rândul este neechivoc.
+
 ## 11. Model de amenințări
 
 | Amenințare | Apărare | Reziduu |
