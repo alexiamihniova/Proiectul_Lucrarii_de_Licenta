@@ -797,7 +797,14 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   în una, `worker-integration` a durat 216 s în loc de 6 s. Pe `segment-3a-gata` nu a picat nimic în 3 rulări, dar încărcarea
   mașinii nu fusese măsurată. Nu s-a dovedit că vreo modificare din 3B este cauza.
 - **De făcut.** Un segment separat: fie timpi mai largi sau măsurați pe ceasul procesului, fie ceas controlat în aceste teste.
-  Nu se modifică în 3B. Rezultatul comparației alternate este adăugat aici când este gata.
+  Nu se modifică în 3B.
+- **Comparația alternată (04.12.2026), mașină liberată de Figma și Adobe, `caffeinate -i`, load(1m) < 3 la pornire.**
+  Suita completă, `segment-3a-gata` și `afc8486` pe rând, de 3 ori fiecare: 6 din 6 verzi (992/992, 73–77 s).
+  Sub încărcare artificială (8 × `yes`) pe `segment-3a-gata`: verde, 95 s. Fișierele `pdf-page-counter`,
+  `worker-integration` și `processing`, de 10 ori fiecare, la load < 3: 10/10 pe ambele commit-uri, toate trei fișierele.
+  **Concluzie provizorie:** nu s-a reprodus nici pe ramura 3B, nici pe 3a; eșecurile din 01.12 au coincis cu blocaje ale
+  mașinii (rulări de 286–1147 s), nu cu o modificare de cod. Cauza rămâne neconfirmată; un 8 × `yes` nu a reprodus-o,
+  deci blocajele observate nu erau simpla lipsă de CPU.
 
 ## Confirmate (istoric)
 
