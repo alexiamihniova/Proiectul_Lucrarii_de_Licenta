@@ -1,6 +1,7 @@
 import type { Config } from '../../core/config.js';
 import type { LLMClient } from './client.js';
 import { FakeLLMClient } from './fake.js';
+import { GeminiClient } from './gemini.js';
 
 /**
  * Public surface of the llm module. Other modules import ONLY from this file.
@@ -28,6 +29,15 @@ export function createLlmClient(config: Config): LLMClient {
   switch (config.llm.provider) {
     case 'fake':
       return new FakeLLMClient();
+    case 'gemini':
+      return new GeminiClient({
+        // config.ts refuses to start without these when the provider is not `fake`
+        apiKey: config.llm.apiKey ?? '',
+        model: config.llm.model ?? '',
+        baseUrl: config.llm.baseUrl,
+        maxOutputTokens: config.llm.maxOutputTokens,
+        maxConcurrency: config.llm.maxConcurrency,
+      });
     default:
       throw new Error(
         `LLM_PROVIDER="${config.llm.provider}" is not implemented yet (Segment 3). Use LLM_PROVIDER=fake.`,

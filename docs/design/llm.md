@@ -321,8 +321,10 @@ documentului care nu are încă contoare; loturile unei analize rulează unul du
 
 `LLM_MODEL_REASONING`, `LLM_RPM`, `LLM_MODEL_RPD`, `LLM_PROJECT_BUDGET_PERCENT` (80), `LLM_USER_CALLS_PER_DAY` (60),
 `LLM_QUOTA_DAY_TIMEZONE`, `LLM_RATE_WAIT_MAX_SECONDS` (300), `LLM_RATE_LIMIT_RETRIES` (3), `LLM_BACKOFF_BASE_MS`,
-`LLM_BACKOFF_MAX_MS`, `LLM_MAX_ATTEMPTS_TOTAL` (6), `LLM_BATCH_MAX_CHARS` (40 000). Limitele Gemini (RPM, RPD) **nu**
-au valoare implicită în cod; când `LLM_PROVIDER` nu este `fake`, lipsa lor oprește pornirea.
+`LLM_BACKOFF_MAX_MS`, `LLM_MAX_ATTEMPTS_TOTAL` (6), `LLM_BATCH_MAX_CHARS` (40 000), plus (adăugate în 3B)
+`LLM_MAX_OUTPUT_TOKENS` (8192) și `LLM_MAX_CONCURRENCY` (2). Implicitele din cod sunt ale aplicației (backoff 1000/30 000 ms, 3
+reîncercări), nu limite ale furnizorului; timeout-urile apelurilor rămân cele din SRS (60/60/20 s), nu configurabile. Limitele Gemini (RPM, RPD) **nu**
+au valoare implicită în cod; când `LLM_PROVIDER` nu este `fake`, lipsa lor oprește pornirea serverului și a worker-ului (`llmLimitsFromConfig` aruncă la construirea serviciului; validarea nu stă în `loadConfig`, ca să nu schimbe testele de configurare existente).
 
 ## 14. Întrebări deschise pentru 3B
 

@@ -56,6 +56,21 @@ const envSchema = z
     LLM_MODEL: optionalString,
     LLM_API_KEY: optionalString,
     LLM_BASE_URL: z.preprocess(emptyToUndefined, z.url().optional()),
+    // Limits of the service are NOT in the code: they come from here (ADR-0012, llm.md §3, §13).
+    LLM_MODEL_REASONING: optionalString,
+    LLM_RPM: z.preprocess(emptyToUndefined, int(1, 100_000).optional()),
+    LLM_MODEL_RPD: z.preprocess(emptyToUndefined, int(1, 100_000_000).optional()),
+    LLM_PROJECT_BUDGET_PERCENT: int(1, 100).default(80),
+    LLM_USER_CALLS_PER_DAY: int(1, 100_000).default(60),
+    LLM_QUOTA_DAY_TIMEZONE: z.string().min(1).default('America/Los_Angeles'),
+    LLM_RATE_WAIT_MAX_SECONDS: int(10, 1800).default(300),
+    LLM_RATE_LIMIT_RETRIES: int(0, 10).default(3),
+    LLM_BACKOFF_BASE_MS: int(100, 600_000).default(1000),
+    LLM_BACKOFF_MAX_MS: int(100, 600_000).default(30_000),
+    LLM_MAX_ATTEMPTS_TOTAL: int(1, 20).default(6),
+    LLM_BATCH_MAX_CHARS: int(1000, 1_000_000).default(40_000),
+    LLM_MAX_OUTPUT_TOKENS: int(256, 1_000_000).default(8192),
+    LLM_MAX_CONCURRENCY: int(1, 50).default(2),
 
     SMTP_HOST: z.string({ error: 'SMTP_HOST is required' }).min(1),
     SMTP_PORT: int(1, 65535).default(587),
@@ -137,7 +152,27 @@ export interface Config {
   };
   /** Use X-Forwarded-For for the client address (only behind a trusted reverse proxy). */
   trustProxy: boolean;
-  llm: { provider: string; model?: string; apiKey?: string; baseUrl?: string };
+  llm: {
+    provider: string;
+    model?: string;
+    modelReasoning?: string;
+    apiKey?: string;
+    baseUrl?: string;
+    /** Requests per minute and per day of the model; unset only with the fake provider. */
+    rpm?: number;
+    modelRpd?: number;
+    projectBudgetPercent: number;
+    userCallsPerDay: number;
+    quotaDayTimezone: string;
+    rateWaitMaxSeconds: number;
+    rateLimitRetries: number;
+    backoffBaseMs: number;
+    backoffMaxMs: number;
+    maxAttemptsTotal: number;
+    batchMaxChars: number;
+    maxOutputTokens: number;
+    maxConcurrency: number;
+  };
   smtp: {
     host: string;
     port: number;
@@ -201,6 +236,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       model: e.LLM_MODEL,
       apiKey: e.LLM_API_KEY,
       baseUrl: e.LLM_BASE_URL,
+      modelReasoning: e.LLM_MODEL_REASONING,
+      rpm: e.LLM_RPM,
+      modelRpd: e.LLM_MODEL_RPD,
+      projectBudgetPercent: e.LLM_PROJECT_BUDGET_PERCENT,
+      userCallsPerDay: e.LLM_USER_CALLS_PER_DAY,
+      quotaDayTimezone: e.LLM_QUOTA_DAY_TIMEZONE,
+      rateWaitMaxSeconds: e.LLM_RATE_WAIT_MAX_SECONDS,
+      rateLimitRetries: e.LLM_RATE_LIMIT_RETRIES,
+      backoffBaseMs: e.LLM_BACKOFF_BASE_MS,
+      backoffMaxMs: e.LLM_BACKOFF_MAX_MS,
+      maxAttemptsTotal: e.LLM_MAX_ATTEMPTS_TOTAL,
+      batchMaxChars: e.LLM_BATCH_MAX_CHARS,
+      maxOutputTokens: e.LLM_MAX_OUTPUT_TOKENS,
+      maxConcurrency: e.LLM_MAX_CONCURRENCY,
     },
     smtp: {
       host: e.SMTP_HOST,

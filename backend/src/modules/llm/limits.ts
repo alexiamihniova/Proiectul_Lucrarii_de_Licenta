@@ -1,3 +1,4 @@
+import type { Config } from '../../core/config.js';
 import { AppError } from '../../core/errors.js';
 import type { LlmOperation } from '../../core/domain.js';
 import type { WorkClock } from '../documents/types.js';
@@ -29,6 +30,40 @@ export interface LlmLimits {
   backoffMaxMs: number;
   /** Upper bound for all attempts of one logical request (proposal: 6). */
   maxAttemptsTotal: number;
+}
+
+/**
+ * The limits from configuration. With a real provider the service refuses to be built without
+ * RPM and RPD (the server and the worker call this at start-up, so they do not start); the
+ * numbers used for the fake provider (development and tests) are placeholders that belong to
+ * no provider.
+ */
+export function llmLimitsFromConfig(config: Config): LlmLimits {
+  const { llm } = config;
+  if (llm.provider !== 'fake') {
+    for (const [name, value] of [
+      ['LLM_RPM', llm.rpm],
+      ['LLM_MODEL_RPD', llm.modelRpd],
+    ] as const) {
+      if (value === undefined) {
+        throw new Error(
+          `${name} is required unless LLM_PROVIDER=fake: read the limit of your project and model in AI Studio`,
+        );
+      }
+    }
+  }
+  return {
+    rpm: llm.rpm ?? 600,
+    modelRpd: llm.modelRpd ?? 1_000_000,
+    projectBudgetPercent: llm.projectBudgetPercent,
+    userCallsPerDay: llm.userCallsPerDay,
+    quotaDayTimezone: llm.quotaDayTimezone,
+    rateWaitMaxMs: llm.rateWaitMaxSeconds * 1000,
+    rateLimitRetries: llm.rateLimitRetries,
+    backoffBaseMs: llm.backoffBaseMs,
+    backoffMaxMs: llm.backoffMaxMs,
+    maxAttemptsTotal: llm.maxAttemptsTotal,
+  };
 }
 
 /** Time and chance, injected so that tests control them. */

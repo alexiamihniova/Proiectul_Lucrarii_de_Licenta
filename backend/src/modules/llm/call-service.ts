@@ -140,6 +140,14 @@ export function createLlmService(deps: LlmServiceDeps): LlmService {
           if (rateRetries >= limits.rateLimitRetries || total >= limits.maxAttemptsTotal) {
             throw new AppError('LLM_QUOTA_EXHAUSTED', { scope: 'rate', fallback_available: true });
           }
+          // a pause longer than the ceiling is not worth waiting for inside one analysis
+          if ((error.retryAfterMs ?? 0) > limits.backoffMaxMs) {
+            throw new AppError('LLM_QUOTA_EXHAUSTED', {
+              scope: 'rate',
+              resets_at: new Date(clock.now().getTime() + error.retryAfterMs!).toISOString(),
+              fallback_available: true,
+            });
+          }
           await clock.sleep(backoffMs(rateRetries, error.retryAfterMs), context.signal);
           rateRetries += 1; // a resend after a 429 keeps its attempt number
           continue;
