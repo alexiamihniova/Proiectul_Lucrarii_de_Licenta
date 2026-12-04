@@ -782,6 +782,23 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   așteptarea se întrerupe, iar documentul revine „În coadă” printr-o tranziție nouă în `state-machine.ts`
   (și în trigger). Detalii în `llm.md`, secțiunea 14.
 
+### Q60. Teste cu timeout real care pică sub încărcare (2B, 2C)
+
+- **Constatare (01–04.12.2026), cauză neconfirmată.** Testele cu timeout real (`pdf-page-counter` 10 s,
+  `DOCUMENT_PROCESSING_TIMEOUT`, worker mort) pică sub încărcare. Rulând suita completă (992 de teste, 43 de fișiere),
+  fără alte rulări în paralel, a picat câte o rulare din trei pe fiecare dintre cele două commit-uri măsurate
+  (1 din 3 pe `5e71ffa`, 1 din 3 pe `afc8486`), cu teste diferite de fiecare dată:
+  - `tests/documents/pdf-page-counter.test.ts` › „answers "unreadable" for a corrupt PDF, not an error”;
+  - `tests/documents/worker-integration.test.ts` › „becomes "error" with DOCUMENT_PROCESSING_TIMEOUT, and a result that arrives later changes nothing”
+    și „a document left in "processing" by a worker that died is failed when a worker starts”;
+  - `tests/documents/processing.test.ts` › „a corrupt file is TEXT_NOT_EXTRACTABLE”, cu `FILE_TOO_LARGE`
+    („prea complex pentru a fi verificat”, `reason: timeout`).
+- **Ce se știe.** Rulate singure, aceste fișiere trec. Rulările care au picat au durat 286–338 s, față de ~75 s în mod normal;
+  în una, `worker-integration` a durat 216 s în loc de 6 s. Pe `segment-3a-gata` nu a picat nimic în 3 rulări, dar încărcarea
+  mașinii nu fusese măsurată. Nu s-a dovedit că vreo modificare din 3B este cauza.
+- **De făcut.** Un segment separat: fie timpi mai largi sau măsurați pe ceasul procesului, fie ceas controlat în aceste teste.
+  Nu se modifică în 3B. Rezultatul comparației alternate este adăugat aici când este gata.
+
 ## Confirmate (istoric)
 
 ### Q34. Parola și limita de 72 de octeți a bcrypt
