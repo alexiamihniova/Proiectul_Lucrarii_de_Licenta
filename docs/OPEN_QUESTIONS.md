@@ -805,6 +805,8 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   **Concluzie provizorie:** nu s-a reprodus nici pe ramura 3B, nici pe 3a; eșecurile din 01.12 au coincis cu blocaje ale
   mașinii (rulări de 286–1147 s), nu cu o modificare de cod. Cauza rămâne neconfirmată; un 8 × `yes` nu a reprodus-o,
   deci simpla lipsă de CPU nu a reprodus-o. Cauza rămâne nereprodusă; nicio cauză probabilă nu este dovedită.
+- **Suita completă pe `41917c1` (04.12.2026):** `make test` 992/992 în 76 s, load 1,29 la start și 7,19 la final, fără eșec
+  de timp (încărcarea de la final include suita în sine și procese de sistem).
 - **La o reapariție** se notează imediat `uptime`, `memory_pressure`, `vm_stat` și `top -l 1 -o cpu -n 5`.
 
 ## Confirmate (istoric)

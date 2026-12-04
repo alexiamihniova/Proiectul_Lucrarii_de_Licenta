@@ -39,8 +39,11 @@ configurare.
 - Economie de apeluri: conceptele se grupează într-un singur apel per tip de conținut, cu ieșire
   JSON structurată, validată per concept (ținta: 5–6 apeluri per document). Toată generarea se
   face la cererea studentului, conform RF10; nimic nu se generează la încărcare.
-- Cache: un rezultat se generează o singură dată per (document, tip, versiune prompt) și se
-  salvează în bază.
+- Cache: un rezultat se generează o singură dată per (concept, tip, versiune prompt) și se
+  salvează în bază. (Corectat la 04.12.2026: formularea inițială, „document, tip, versiune prompt”, nu
+  corespundea verificării C4 din Dosar, care lucrează per concept; cheia cache-ului materialelor este
+  (concept, tip, versiune prompt), ca în `docs/design/llm.md` §4 și Q58. Cache-ul extragerii
+  conceptelor este per (document, versiune prompt).)
 - Cote numărate în apeluri către model: buget zilnic per proiect (implicit 80% din RPD-ul
   modelului, restul rezervă pentru reîncercări) și cotă zilnică per utilizator. Ambele
   configurabile.
