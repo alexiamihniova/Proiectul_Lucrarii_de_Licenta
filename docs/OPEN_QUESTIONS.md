@@ -794,7 +794,7 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   - `tests/documents/processing.test.ts` › „a corrupt file is TEXT_NOT_EXTRACTABLE”, cu `FILE_TOO_LARGE`
     („prea complex pentru a fi verificat”, `reason: timeout`).
 - **Ce se știe.** Rulate singure, aceste fișiere trec. Rulările care au picat au durat 286–338 s, față de ~75 s în mod normal;
-  în una, `worker-integration` a durat 216 s în loc de 6 s. Pe `segment-3a-gata` nu a picat nimic în 3 rulări, dar încărcarea
+  în una, `worker-integration` a durat 216 s în loc de 6 s (nu se știe de ce). Pe `segment-3a-gata` nu a picat nimic în 3 rulări, dar încărcarea
   mașinii nu fusese măsurată. Nu s-a dovedit că vreo modificare din 3B este cauza.
 - **De făcut.** Un segment separat: fie timpi mai largi sau măsurați pe ceasul procesului, fie ceas controlat în aceste teste.
   Nu se modifică în 3B.
@@ -804,7 +804,8 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   `worker-integration` și `processing`, de 10 ori fiecare, la load < 3: 10/10 pe ambele commit-uri, toate trei fișierele.
   **Concluzie provizorie:** nu s-a reprodus nici pe ramura 3B, nici pe 3a; eșecurile din 01.12 au coincis cu blocaje ale
   mașinii (rulări de 286–1147 s), nu cu o modificare de cod. Cauza rămâne neconfirmată; un 8 × `yes` nu a reprodus-o,
-  deci blocajele observate nu erau simpla lipsă de CPU.
+  deci simpla lipsă de CPU nu a reprodus-o. Cauza rămâne nereprodusă; nicio cauză probabilă nu este dovedită.
+- **La o reapariție** se notează imediat `uptime`, `memory_pressure`, `vm_stat` și `top -l 1 -o cpu -n 5`.
 
 ## Confirmate (istoric)
 
