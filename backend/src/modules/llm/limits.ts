@@ -67,13 +67,42 @@ export interface RateLimiter {
   acquire(signal?: AbortSignal, work?: WorkClock): Promise<{ waitedMs: number }>;
 }
 
-export function createRateLimiter(_options: {
+/**
+ * Capacity 1, no burst: a call leaves at most every `60 000 / rpm` ms. The places are given in
+ * the order of the requests, at once (no await between reading and writing `nextFreeAt`), so
+ * simultaneous callers cannot take the same place. A call refused for the cap takes no place.
+ * Per process: with several workers the configured RPM must be divided between them.
+ */
+export function createRateLimiter(options: {
   rpm: number;
   maxWaitMs: number;
   clock: Clock;
 }): RateLimiter {
-  // STUB (Segment 3A): implemented by 3B.
-  throw new AppError('NOT_IMPLEMENTED');
+  if (!(options.rpm > 0)) throw new Error('the rate limiter needs rpm > 0');
+  const intervalMs = 60_000 / options.rpm;
+  const { clock, maxWaitMs } = options;
+  let nextFreeAt = 0;
+  return {
+    async acquire(signal, work) {
+      if (signal?.aborted) throw signal.reason;
+      const now = clock.now().getTime();
+      const slot = Math.max(now, nextFreeAt);
+      const waitMs = slot - now;
+      if (waitMs > maxWaitMs) {
+        throw new AppError('LLM_QUOTA_EXHAUSTED', { scope: 'rate', fallback_available: true });
+      }
+      nextFreeAt = slot + intervalMs;
+      if (waitMs > 0) {
+        work?.pause();
+        try {
+          await clock.sleep(waitMs, signal);
+        } finally {
+          work?.resume();
+        }
+      }
+      return { waitedMs: waitMs };
+    },
+  };
 }
 
 export type QuotaScope = 'rate' | 'project' | 'user';

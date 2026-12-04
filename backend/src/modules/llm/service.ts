@@ -20,6 +20,7 @@ export { FakeLLMClient } from './fake.js';
 export { GeminiClient } from './gemini.js';
 export type { GeminiClientOptions } from './gemini.js';
 export * from './limits.js';
+export * from './quota.js';
 export * from './call-service.js';
 export type { FakeLLMCall } from './fake.js';
 
