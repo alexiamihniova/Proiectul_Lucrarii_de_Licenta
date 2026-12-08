@@ -26,7 +26,10 @@ export * from './quota.js';
 export * from './call-service.js';
 export type { FakeLLMCall } from './fake.js';
 
-export function createLlmClient(config: Config): LLMClient {
+export function createLlmClient(
+  config: Config,
+  log?: { warn(object: Record<string, unknown>, message: string): void },
+): LLMClient {
   switch (config.llm.provider) {
     case 'fake':
       return new FakeLLMClient();
@@ -38,6 +41,15 @@ export function createLlmClient(config: Config): LLMClient {
         baseUrl: config.llm.baseUrl,
         maxOutputTokens: config.llm.maxOutputTokens,
         maxConcurrency: config.llm.maxConcurrency,
+        onUnrecognized429: (shape) =>
+          log?.warn(
+            {
+              status: shape.status,
+              body_fields: shape.bodyFields,
+              retry_after_header: shape.retryAfterHeader,
+            },
+            'unrecognised 429 from the model: field names only',
+          ),
       });
     default:
       throw new Error(

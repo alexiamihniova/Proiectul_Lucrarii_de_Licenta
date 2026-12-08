@@ -39,6 +39,20 @@ export interface GeminiClientOptions {
   maxOutputTokens?: number;
   /** Requests in flight at the same time; the others wait their turn. */
   maxConcurrency?: number;
+  /**
+   * Called with the SHAPE of a 429 whose form is not recognised (no quota id to tell a per-minute
+   * from a per-day limit): only the names of the fields of the body, never a value, so that the
+   * exact form can be learned from the log without logging any content.
+   */
+  onUnrecognized429?: (shape: UnrecognizedErrorShape) => void;
+}
+
+export interface UnrecognizedErrorShape {
+  status: number;
+  /** Paths of the fields of the JSON body, e.g. `error.code`, `error.details[].violations[].quotaId`. */
+  bodyFields: string[];
+  /** Whether a Retry-After header was present (the header's value is not reported). */
+  retryAfterHeader: boolean;
 }
 
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com';
@@ -58,6 +72,7 @@ export class GeminiClient implements LLMClient {
   private readonly token: () => string;
   private readonly maxOutputTokens: number;
   private readonly slots: Semaphore;
+  private readonly onUnrecognized429?: (shape: UnrecognizedErrorShape) => void;
 
   constructor(options: GeminiClientOptions) {
     if (!options.apiKey) throw new Error('GeminiClient needs an API key');
@@ -69,6 +84,7 @@ export class GeminiClient implements LLMClient {
     this.token = options.randomToken ?? newToken;
     this.maxOutputTokens = options.maxOutputTokens ?? 8192;
     this.slots = new Semaphore(options.maxConcurrency ?? 2);
+    this.onUnrecognized429 = options.onUnrecognized429;
   }
 
   extractConcepts(input: ExtractConceptsInput, options?: LLMCallOptions) {
@@ -196,7 +212,16 @@ export class GeminiClient implements LLMClient {
     const code = `HTTP_${response.status}`;
     if (response.status === 429) {
       const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'));
-      const perDay = quotaIds(body).some((id) => /perday/i.test(id));
+      const ids = quotaIds(body);
+      const perDay = ids.some((id) => /perday/i.test(id));
+      if (ids.length === 0) {
+        // the form is not the one we know: report its shape (names only), never its content
+        this.onUnrecognized429?.({
+          status: 429,
+          bodyFields: fieldNames(body),
+          retryAfterHeader: retryAfterMs !== undefined || response.headers.has('retry-after'),
+        });
+      }
       return new LLMError(
         perDay ? 'quota_exhausted' : 'rate_limited',
         operation,
@@ -247,6 +272,31 @@ function parseRetryAfter(value: string | null): number | undefined {
   const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now();
   if (!Number.isFinite(ms) || ms < 0) return undefined;
   return Math.min(Math.round(ms), MAX_RETRY_AFTER_MS);
+}
+
+/**
+ * The names of the fields of a JSON value as paths, without any value: `a.b`, `a[].c`. A key that
+ * does not look like a field name is reported as `?`, so that a key cannot carry content. At most
+ * 80 paths and 6 levels.
+ */
+export function fieldNames(value: unknown): string[] {
+  const paths = new Set<string>();
+  const visit = (node: unknown, path: string, depth: number) => {
+    if (paths.size >= 80) return;
+    if (Array.isArray(node)) {
+      for (const item of node.slice(0, 3)) visit(item, `${path}[]`, depth + 1);
+      return;
+    }
+    if (node === null || typeof node !== 'object' || depth >= 6) return;
+    for (const [key, child] of Object.entries(node)) {
+      const name = /^[A-Za-z0-9_@.$-]{1,40}$/.test(key) ? key : '?';
+      const next = path ? `${path}.${name}` : name;
+      paths.add(next);
+      visit(child, next, depth + 1);
+    }
+  };
+  visit(value, '', 0);
+  return [...paths];
 }
 
 function toCount(value: unknown): number {

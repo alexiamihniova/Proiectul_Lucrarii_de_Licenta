@@ -36,7 +36,7 @@ function collectTasks(deps: {
   // needs the analysis (the queue calls it): the function is handed over after both exist.
   const llm = createLlmService({
     db: deps.db,
-    client: createLlmClient(deps.config),
+    client: createLlmClient(deps.config, deps.log),
     limits: llmLimits,
     clock: systemClock,
     log: deps.log,
