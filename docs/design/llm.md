@@ -361,7 +361,7 @@ Q59 (`method` pe `reprocess`). Toate sunt în `OPEN_QUESTIONS.md`.
 
 ### Sarcini pentru 3B, riscuri deschise
 
-1. **Plafonul de așteptare depășește `stop_grace_period`.** Plafonul din limitator (300 s, Q56) este mai mare decât
+1. **[FĂCUT în 3B, 08.12.2026: `documents/service.ts`, `llm/call-service.ts`, evenimentul IR, `tests/llm/interruption.test.ts`; detalii în `documents.md` 4.3.1]** **Plafonul de așteptare depășește `stop_grace_period`.** Plafonul din limitator (300 s, Q56) este mai mare decât
    `stop_grace_period` din Compose (75 s). La SIGTERM, așteptarea din limitator trebuie **întreruptă** (semnalul de
    oprire al worker-ului ajunge la `RateLimiter`), iar documentul aflat în analiză trebuie să revină **„În coadă”**
    printr-o **tranziție nouă** în `documents/state-machine.ts` (`processing → queued`, adăugată și în trigger-ul din

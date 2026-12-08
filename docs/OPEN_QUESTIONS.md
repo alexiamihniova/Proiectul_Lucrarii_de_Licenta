@@ -827,6 +827,19 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   deci simpla lipsă de CPU nu a reprodus-o. Cauza rămâne nereprodusă; nicio cauză probabilă nu este dovedită.
 - **Suita completă pe `41917c1` (04.12.2026):** `make test` 992/992 în 76 s, load 1,29 la start și 7,19 la final, fără eșec
   de timp (încărcarea de la final include suita în sine și procese de sistem).
+- **Reapariție (08.12.2026), `make test` pe commit-ul cu evenimentul IR:** `tests/documents/pdf-page-limit.test.ts` ›
+  „a password-protected PDF: accepted at upload, TEXT_NOT_EXTRACTABLE at analysis” a primit 413 în loc de 201 (contorul
+  de pagini PDF, timeout), o singură dată din două rulări; pe aceeași mașină, imediat după, trecea. Date la reapariție:
+  `uptime` load 6,04 / 4,57 / 4,50; `memory_pressure`: 41 % memorie liberă; `vm_stat`: pagini libere 5734 (pagini de
+  16 KB, adică ~90 MB), 2 443 826 pageouts; `top -l 1 -o cpu -n 5`: primele procese erau Chrome Helper, ShipIt și
+  duetexpertd, toate sub 1 % CPU în acel moment (măsurat după terminarea suitei). PhysMem: 7,3 GB folosiți, 274 MB
+  neutilizați, 2,9 GB comprimați. **Nu s-a dovedit nicio cauză**; memoria aproape epuizată a mașinii este de notat ca
+  observație, nu ca explicație. Două procese worker rămase în urmă de la testele mele de pornire (le-am oprit) au
+  furat documente în rularea imediat anterioară; testul pornește acum `node` direct, nu învelișul `tsx`.
+- **Testele cu ceas adăugate în 3B:** `tests/llm/interruption.test.ts`, testul cu procesul real de worker și SIGTERM
+  (așteaptă fiecare condiție prin polling cu termen-limită, fără sleep fix; pornirea procesului durează câteva secunde),
+  și `tests/llm/startup-limits.test.ts` (pornește procesele reale; termen 30 s). Dacă apar pe lista de instabile, se
+  tratează ca cele de mai sus.
 - **La o reapariție** se notează imediat `uptime`, `memory_pressure`, `vm_stat` și `top -l 1 -o cpu -n 5`.
 
 ### Q61. Întrebare pentru client: reîncercările consumă din cota utilizatorului?

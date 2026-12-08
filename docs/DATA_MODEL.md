@@ -383,7 +383,7 @@ consemnate și în OPEN_QUESTIONS.md.
   Un rând șters nu mai poate fi modificat deloc. De aceea un rezultat al modelului sosit târziu
   (C-08 după ștergere, C-10 după eroare) nu poate schimba starea, chiar dacă un serviciu
   greșește. Aceeași tabelă există ca date în
-  `backend/src/modules/documents/state-machine.ts`; testele verifică toate cele 30 de celule.
+  `backend/src/modules/documents/state-machine.ts`; testele verifică toate cele 35 de celule (cele 30 din Dosar și 5 pentru evenimentul IR, adăugat în 3B).
 - **`documents_queue_idx`** — index parțial pe `uploaded_at` unde `status = 'queued'`:
   preluarea din coadă (ADR-0003) rămâne rapidă oricâte documente procesate există.
 - **`passages_document_id_position_key`** — ordinea pasajelor este unică în document.

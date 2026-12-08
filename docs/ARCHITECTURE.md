@@ -248,7 +248,7 @@ intrare și ieșire și `FakeLLMClient`.
 | `/health`                            | `backend/tests/health.test.ts`                               |
 | Migrări: aplicare, anulare, reaplicare | `backend/tests/migrations.test.ts`                         |
 | Constrângeri și reguli de ștergere   | `backend/tests/constraints.test.ts`                          |
-| Tabelul de stări al documentului (30 de celule, în cod și în baza de date) | `backend/tests/document-state-machine.test.ts` |
+| Tabelul de stări al documentului (35 de celule: cele 30 ale Dosarului și coloana IR, în cod și în baza de date) | `backend/tests/document-state-machine.test.ts` |
 | Contractul API (UC-01..UC-17, 501, formatul erorii, limitele din SRS) | `backend/tests/api-contract.test.ts`      |
 | `LLMClient` fals și schemele operațiilor | `backend/tests/llm-fake.test.ts`                         |
 | Mecanismul worker                    | `backend/tests/worker.test.ts`                               |

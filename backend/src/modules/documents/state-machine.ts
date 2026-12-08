@@ -4,7 +4,8 @@ import { AppError } from '../../core/errors.js';
 /**
  * State machine of a document — Dosar, Tabelul 3.1 (states × events), encoded as data.
  * The database enforces the same table with the trigger `documents_enforce_status_transition`;
- * tests/document-state-machine.test.ts checks all 30 cells against both.
+ * tests/document-state-machine.test.ts checks all 35 cells against both (the 30 of the Dosar and
+ * the 5 of the column IR added in Segment 3B).
  */
 
 export const DOCUMENT_EVENTS = [
@@ -14,6 +15,9 @@ export const DOCUMENT_EVENTS = [
   'reprocess_requested', // RP
   'renamed', // RD
   'deleted', // ȘT — confirmed deletion
+  // IR — the worker is stopping while the document waits for the rate limiter (llm.md §14, Q56).
+  // Put LAST: the order of the first six is the column order of Tabelul 3.1.
+  'processing_interrupted',
 ] as const;
 
 export type DocumentEvent = (typeof DOCUMENT_EVENTS)[number];
@@ -30,6 +34,7 @@ export const DOCUMENT_TRANSITIONS: Record<
     reprocess_requested: null, // C-09: already in the queue
     renamed: 'queued',
     deleted: 'deleted',
+    processing_interrupted: null, // IR: already queued; ignored
   },
   processing: {
     processing_started: null,
@@ -38,6 +43,7 @@ export const DOCUMENT_TRANSITIONS: Record<
     reprocess_requested: null, // C-09
     renamed: 'processing',
     deleted: 'deleted', // C-08: the running analysis is cancelled, late results ignored
+    processing_interrupted: 'queued', // IR: the worker stops while the document waits for the limiter
   },
   ready: {
     processing_started: null,
@@ -46,6 +52,7 @@ export const DOCUMENT_TRANSITIONS: Record<
     reprocess_requested: 'queued',
     renamed: 'ready',
     deleted: 'deleted',
+    processing_interrupted: null, // IR: ignored (a stale interruption changes nothing)
   },
   error: {
     processing_started: null,
@@ -54,6 +61,7 @@ export const DOCUMENT_TRANSITIONS: Record<
     reprocess_requested: 'queued',
     renamed: 'error',
     deleted: 'deleted',
+    processing_interrupted: null, // IR: ignored
   },
   deleted: {
     processing_started: null,
@@ -62,6 +70,7 @@ export const DOCUMENT_TRANSITIONS: Record<
     reprocess_requested: null,
     renamed: null,
     deleted: null,
+    processing_interrupted: null, // IR: ignored (C-08)
   },
 };
 

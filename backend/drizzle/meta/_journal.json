@@ -29,6 +29,13 @@
       "when": 1796121347780,
       "tag": "0003_llm_core_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796719007540,
+      "tag": "0004_allow_processing_requeue",
+      "breakpoints": true
     }
   ]
 }

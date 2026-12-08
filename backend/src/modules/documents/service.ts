@@ -1,3 +1,4 @@
+import { InterruptedError } from '../../core/interrupted.js';
 import { stuckAfterSeconds } from './stuck.js';
 import { createWorkTimer } from './work-timer.js';
 import type { UserActor } from '../../core/actor.js';
@@ -229,6 +230,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
   async function processClaimed(
     claimed: NonNullable<Awaited<ReturnType<typeof repository.claimNext>>>,
     outerSignal: AbortSignal | undefined,
+    interrupt: AbortSignal | undefined,
   ): Promise<void> {
     const controller = new AbortController();
     // the limit counts work, not the waiting for the rate limiter (Q53, Q56)
@@ -256,7 +258,13 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
         const structure = structureText(extracted, { maxPages: config.upload.maxPages });
         if (!(await repository.storeStructure(claimed, structure))) return; // C-08, C-10
       }
-      await analyse({ documentId: claimed.id }, controller.signal, timer.clock);
+      await analyse(
+        { documentId: claimed.id },
+        controller.signal,
+        // `interrupted` is the stop of the worker: it is NOT the signal of the analysis (the
+        // document in hand finishes, 2C); the analysis looks at it only at a safe point
+        interrupt ? { ...timer.clock, interrupted: interrupt } : timer.clock,
+      );
     })();
     work.catch(() => undefined); // a result that comes after the race is lost is dropped
 
@@ -269,6 +277,13 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       // The worker is shutting down: leave the document as it is; `failStuckDocuments` will
       // see it if nobody finishes it, and the shutdown must not be taken for a timeout.
       if (outerSignal?.aborted) return;
+      // IR: the worker is stopping and the analysis stopped at a safe point (it was only waiting):
+      // the document goes back to the queue and the next worker takes it, nobody's fault.
+      if (error instanceof InterruptedError) {
+        const queued = nextDocumentStatus('processing', 'processing_interrupted');
+        if (queued !== null) await repository.requeueClaimed(claimed, queued);
+        return;
+      }
       // PE
       const failed = nextDocumentStatus('processing', 'processing_failed');
       if (failed !== null) {
@@ -493,12 +508,12 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
     getDocumentForAnalysis: (documentId) => repository.ownerOf(documentId),
 
     // background work (design 4, 9)
-    async processNextDocument(signal) {
+    async processNextDocument(signal, options = {}) {
       const started = nextDocumentStatus('queued', 'processing_started');
       if (started === null) return false;
       const claimed = await repository.claimNext(started);
       if (!claimed) return false;
-      await processClaimed(claimed, signal);
+      await processClaimed(claimed, signal, options.interrupt);
       return true;
     },
 
@@ -569,7 +584,12 @@ export function documentsWorkerTasks(
       intervalMs: options.pollIntervalMs ?? 1_000,
       run: async (signal) => {
         // The stop signal is looked at BETWEEN documents only.
-        while (!signal.aborted && (await service.processNextDocument())) {
+        // `signal` is the stop of the worker: it does not cut the document in hand, but lets
+        // the analysis give the document back while it only waits for the rate limiter
+        while (
+          !signal.aborted &&
+          (await service.processNextDocument(undefined, { interrupt: signal }))
+        ) {
           // one document after the other, until the queue is empty
         }
       },

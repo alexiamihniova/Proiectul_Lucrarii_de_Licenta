@@ -10,16 +10,18 @@ import {
 import { createTestPool, factories, truncateAll } from './helpers/db.js';
 
 /**
- * Dosar, Tabelul 3.1 — copied cell by cell. Columns: PP, PR, PE, RP, RD, ȘT. `null` = „—”.
- * This literal is the specification; the code and the database are checked against it.
+ * Dosar, Tabelul 3.1 — copied cell by cell. Columns: PP, PR, PE, RP, RD, ȘT, then IR (added in
+ * Segment 3B: the worker stops while the document waits for the rate limiter; not in the Dosar,
+ * to be added to the STD). `null` = „—”. This literal is the specification; the code and the
+ * database are checked against it.
  */
 const SPEC: Record<DocumentStatus, (DocumentStatus | null)[]> = {
-  //            PP            PR       PE       RP        RD            ȘT
-  queued: ['processing', null, null, null, 'queued', 'deleted'],
-  processing: [null, 'ready', 'error', null, 'processing', 'deleted'],
-  ready: [null, null, null, 'queued', 'ready', 'deleted'],
-  error: [null, null, null, 'queued', 'error', 'deleted'],
-  deleted: [null, null, null, null, null, null],
+  //            PP            PR       PE       RP        RD            ȘT         IR
+  queued: ['processing', null, null, null, 'queued', 'deleted', null],
+  processing: [null, 'ready', 'error', null, 'processing', 'deleted', 'queued'],
+  ready: [null, null, null, 'queued', 'ready', 'deleted', null],
+  error: [null, null, null, 'queued', 'error', 'deleted', null],
+  deleted: [null, null, null, null, null, null, null],
 };
 
 const cells = DOCUMENT_STATUSES.flatMap((status) =>
@@ -31,9 +33,9 @@ const cells = DOCUMENT_STATUSES.flatMap((status) =>
 );
 
 describe('document state machine — transition table (Dosar, Tabelul 3.1)', () => {
-  it('has 5 states × 6 events = 30 cells, 17 of them empty', () => {
-    expect(cells).toHaveLength(30);
-    expect(cells.filter((cell) => cell.expected === null)).toHaveLength(17);
+  it('has 5 states × 7 events = 35 cells (the 30 of the Dosar and the 5 of IR), 21 of them empty', () => {
+    expect(cells).toHaveLength(35);
+    expect(cells.filter((cell) => cell.expected === null)).toHaveLength(21);
   });
 
   it.each(cells)('$status × $event → $expected', ({ status, event, expected }) => {
@@ -134,10 +136,11 @@ describe('document state machine — enforced by the database', () => {
     })),
   );
 
-  it('the table allows exactly 9 status changes: 5 processing steps and 4 deletions', () => {
+  it('the table allows exactly 10 status changes: 6 processing steps (PP, PR, PE, RP twice, IR) and 4 deletions', () => {
     expect([...allowed].sort()).toEqual(
       [
         'queued>processing',
+        'processing>queued',
         'processing>ready',
         'processing>error',
         'ready>queued',

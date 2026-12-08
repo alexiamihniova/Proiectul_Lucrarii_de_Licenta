@@ -368,6 +368,21 @@ type AnalyseDocument = (input: { documentId: number }, signal: AbortSignal) => P
   validează în Segmentul 3, pe un document real de 100 de pagini, cu apelurile reale; valoarea
   rămâne configurabilă (1–600 s).
 
+### 4.3.1 Evenimentul IR: oprirea workerului în așteptare (Segmentul 3B, nu este în Dosar)
+
+Cu un furnizor real un document poate aștepta în limitatorul de rată până la `LLM_RATE_WAIT_MAX_SECONDS` (300 s), mai mult
+decât `stop_grace_period` (75 s). La SIGTERM, workerul nu așteaptă: `documentsWorkerTasks` dă semnalul de oprire ca
+`interrupt` lui `processNextDocument`, care îl trece analizei prin `WorkClock.interrupted`. Analiza îl privește **numai**
+într-un punct sigur (așteptarea unui loc în limitator, pauza dintre două încercări, începutul unei încercări noi); o cerere
+deja trimisă nu se întrerupe, iar documentul în lucru își termină cererea (regula din 2C rămâne). Apoi `InterruptedError`
+duce la evenimentul **IR** (`processing_interrupted`): `processing → queued`, cu `processing_started_at` șters, condiționat de
+revendicare ca orice scriere a workerului (4.1). Nu este o eroare și nu ajunge în `error_reason`.
+
+Celula nouă, pentru STD: coloana **IR** a Tabelului 3.1 are `processing → queued` și `—` în celelalte patru stări. Comportamentul
+alese pentru celulele goale este **ignorare** (funcția întoarce `null`, apelantul nu face nimic), ca la PR/PE întârziate (C-08,
+C-10): un IR întârziat nu schimbă un document „Gata”, „Eroare”, „Șters” sau deja „În coadă”. Trigger-ul din baza de date
+(`documents_enforce_status_transition`, migrarea 0004) acceptă `processing → queued`; testul de stări verifică acum 35 de celule.
+
 ### 4.4 Reprocesarea (RP, C-09, Q47)
 
 `POST /documents/{id}/reprocess`:

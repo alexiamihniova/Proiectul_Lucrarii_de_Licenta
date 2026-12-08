@@ -155,6 +155,12 @@ export type AnalyseDocument = (
 export interface WorkClock {
   pause(): void;
   resume(): void;
+  /**
+   * Aborted when the worker is told to stop. It asks the analysis to stop only at a safe point
+   * (while it waits for the rate limiter, before a request is sent) by throwing
+   * `InterruptedError`; a request already sent is not cut (the document in hand finishes, 2C).
+   */
+  interrupted?: AbortSignal;
 }
 
 // --- service --------------------------------------------------------------------------------
@@ -271,7 +277,10 @@ export interface DocumentsService {
 
   // background work (design 4, 9)
   /** Claims the oldest queued document and processes it. `false` when the queue is empty. */
-  processNextDocument(signal?: AbortSignal): Promise<boolean>;
+  processNextDocument(
+    signal?: AbortSignal,
+    options?: { interrupt?: AbortSignal },
+  ): Promise<boolean>;
   /** Design 4.3. Returns how many documents were moved to `error`. */
   failStuckDocuments(): Promise<number>;
   /** Design 5 (Q12). Returns how many soft-deleted rows were removed. */

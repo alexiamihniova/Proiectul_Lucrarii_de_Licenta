@@ -102,7 +102,13 @@ export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisServic
     const replies: ExtractConceptsOutput[] = [];
     for (const batch of toBatches(documentPassages, deps.batchMaxChars)) {
       const realOf = new Map(batch.map((passage, index) => [index + 1, passage.id]));
-      const context = { userId: owner.userId, documentId: input.documentId, signal, work: clock };
+      const context = {
+        userId: owner.userId,
+        documentId: input.documentId,
+        signal,
+        work: clock,
+        interrupt: clock?.interrupted,
+      };
       const reply = await deps.llm.extractConcepts(context, {
         passages: batch.map((passage, index) => ({
           id: index + 1,

@@ -1,4 +1,5 @@
 import { AppError } from '../../core/errors.js';
+import { InterruptedError } from '../../core/interrupted.js';
 import type { LlmCallStatus } from '../../core/domain.js';
 import type { Database } from '../../db/client.js';
 import type { FastifyBaseLogger } from 'fastify';
@@ -23,6 +24,11 @@ export interface LlmCallContext {
   signal?: AbortSignal;
   /** Paused while the call waits in the limiter (Q56). */
   work?: WorkClock;
+  /**
+   * The worker is stopping. It cuts only the wait for the limiter and the start of a new attempt
+   * (nothing sent yet): then the call throws `InterruptedError`. A request already sent finishes.
+   */
+  interrupt?: AbortSignal;
 }
 
 export interface LlmService {
@@ -62,6 +68,12 @@ export interface LlmServiceDeps {
   rateLimiter?: RateLimiter;
 }
 
+/** What cuts the wait for the limiter: the abort of the work, or the stop of the worker. */
+function waitSignal(context: LlmCallContext): AbortSignal | undefined {
+  const signals = [context.signal, context.interrupt].filter((s): s is AbortSignal => !!s);
+  return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+}
+
 const STATUS_OF_KIND: Record<LLMError['kind'], LlmCallStatus> = {
   timeout: 'timeout',
   invalid_response: 'invalid_response',
@@ -95,9 +107,16 @@ export function createLlmService(deps: LlmServiceDeps): LlmService {
 
     for (;;) {
       if (context.signal?.aborted) throw context.signal.reason;
+      if (context.interrupt?.aborted) throw new InterruptedError();
       // a quick refusal that takes no place in the limiter; `reserve` below is the authority
       await quota.check({ userId: context.userId });
-      await limiter.acquire(context.signal, context.work);
+      try {
+        await limiter.acquire(waitSignal(context), context.work);
+      } catch (error) {
+        // the wait was cut by the stop of the worker: nothing was sent, nothing was reserved
+        if (context.interrupt?.aborted && !context.signal?.aborted) throw new InterruptedError();
+        throw error;
+      }
       const { callId } = await quota.reserve({
         userId: context.userId,
         documentId: context.documentId,
@@ -151,7 +170,14 @@ export function createLlmService(deps: LlmServiceDeps): LlmService {
               fallback_available: true,
             });
           }
-          await clock.sleep(backoffMs(rateRetries, error.retryAfterMs), context.signal);
+          try {
+            await clock.sleep(backoffMs(rateRetries, error.retryAfterMs), waitSignal(context));
+          } catch (cut) {
+            // the stop of the worker cut the pause between two attempts: nothing is in flight
+            if (context.interrupt?.aborted && !context.signal?.aborted)
+              throw new InterruptedError();
+            throw cut;
+          }
           rateRetries += 1; // a resend after a 429 keeps its attempt number
           continue;
         }

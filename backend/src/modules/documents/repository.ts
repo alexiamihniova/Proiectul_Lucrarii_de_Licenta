@@ -566,6 +566,26 @@ function queries(executor: Executor) {
       return changed.length > 0;
     },
 
+    /**
+     * Event IR: the worker that holds the claim stops while the document waits for the rate
+     * limiter; the document goes back to the queue with no start time. `false` when the claim
+     * is no longer ours.
+     */
+    async requeueClaimed(claimed: ClaimedDocument, toStatus: DocumentStatus): Promise<boolean> {
+      const changed = await executor
+        .update(documents)
+        .set({ status: toStatus, processingStartedAt: null })
+        .where(
+          and(
+            eq(documents.id, claimed.id),
+            eq(documents.status, 'processing'),
+            sql`${documents.processingStartedAt}::text = ${claimed.claim}`,
+          ),
+        )
+        .returning({ id: documents.id });
+      return changed.length > 0;
+    },
+
     /** Event PE for documents that have been in `processing` since before `cutoff`. */
     async failProcessingStartedBefore(
       cutoff: Date,
