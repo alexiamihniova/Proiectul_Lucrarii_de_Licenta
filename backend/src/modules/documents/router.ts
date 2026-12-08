@@ -11,6 +11,7 @@ import {
   DocumentListQuery,
   DocumentParams,
   DocumentRename,
+  DocumentReprocess,
   PassageListQuery,
   Subject,
   SubjectList,
@@ -301,19 +302,19 @@ export const documentsRouter: FastifyPluginAsyncZod = async (app) => {
         operationId: 'reprocessDocument',
         summary: 'Queue a document for analysis again',
         description:
-          'RF6, event RP: only from `ready` or `error`. Errors: `DOCUMENT_ALREADY_PROCESSING` when it is `queued` or `processing` (C-09).',
+          'RF6, event RP: only from `ready` or `error`. The optional body `{ method }` (`llm` by default, or `classic`: no model, llm.md §8) is recorded on the document and read by the worker. Errors: `DOCUMENT_ALREADY_PROCESSING` when it is `queued` or `processing` (C-09).',
         tag,
         auth: 'student',
         errors: [404, 409],
       },
-      { params: DocumentParams, response: { 202: Document } },
+      { params: DocumentParams, body: DocumentReprocess.nullish(), response: { 202: Document } },
     ),
     handler: async (request, reply) =>
-      reply
-        .code(202)
-        .send(
-          await app.documents.reprocessDocument(requireActor(request), request.params.document_id),
-        ),
+      reply.code(202).send(
+        await app.documents.reprocessDocument(requireActor(request), request.params.document_id, {
+          method: request.body?.method ?? 'llm',
+        }),
+      ),
   });
 
   app.route({

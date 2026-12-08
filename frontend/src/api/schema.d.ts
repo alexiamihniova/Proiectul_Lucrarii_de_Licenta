@@ -405,7 +405,7 @@ export interface paths {
     put?: never;
     /**
      * [UC-04] Queue a document for analysis again
-     * @description RF6, event RP: only from `ready` or `error`. Errors: `DOCUMENT_ALREADY_PROCESSING` when it is `queued` or `processing` (C-09).
+     * @description RF6, event RP: only from `ready` or `error`. The optional body `{ method }` (`llm` by default, or `classic`: no model, llm.md §8) is recorded on the document and read by the worker. Errors: `DOCUMENT_ALREADY_PROCESSING` when it is `queued` or `processing` (C-09).
      *
      *     Requires an authenticated session with role `student`.
      */
@@ -1606,6 +1606,14 @@ export interface components {
     };
     DocumentRenameInput: {
       file_name: string;
+    };
+    DocumentReprocessInput: {
+      /**
+       * @description `llm` (default): the model extracts the concepts. `classic`: no model, no quota (llm.md §8); offered after LLM_QUOTA_EXHAUSTED or LLM_UNAVAILABLE.
+       * @default llm
+       * @enum {string}
+       */
+      method: 'llm' | 'classic';
     };
     /**
      * @description În coadă, În analiză, Gata, Eroare
@@ -3999,7 +4007,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DocumentReprocessInput'] | null;
+      };
+    };
     responses: {
       /** @description Default Response */
       202: {

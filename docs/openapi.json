@@ -945,6 +945,20 @@
           "file_name"
         ]
       },
+      "DocumentReprocessInput": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "default": "llm",
+            "description": "`llm` (default): the model extracts the concepts. `classic`: no model, no quota (llm.md §8); offered after LLM_QUOTA_EXHAUSTED or LLM_UNAVAILABLE.",
+            "type": "string",
+            "enum": [
+              "llm",
+              "classic"
+            ]
+          }
+        }
+      },
       "DocumentStatus": {
         "type": "string",
         "enum": [
@@ -5300,7 +5314,22 @@
         "tags": [
           "documents"
         ],
-        "description": "RF6, event RP: only from `ready` or `error`. Errors: `DOCUMENT_ALREADY_PROCESSING` when it is `queued` or `processing` (C-09).\n\nRequires an authenticated session with role `student`.",
+        "description": "RF6, event RP: only from `ready` or `error`. The optional body `{ method }` (`llm` by default, or `classic`: no model, llm.md §8) is recorded on the document and read by the worker. Errors: `DOCUMENT_ALREADY_PROCESSING` when it is `queued` or `processing` (C-09).\n\nRequires an authenticated session with role `student`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DocumentReprocessInput"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {

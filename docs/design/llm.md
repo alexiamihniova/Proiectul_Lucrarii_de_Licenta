@@ -276,6 +276,17 @@ singură pe un JSON invalid izolat. Nu consumă cotă și nu apelează modelul.
 - *Teste:* de tip „completează”, cu termenul scos din propoziție și distractori luați din alte concepte ale documentului.
 - *Rezumat:* propozițiile cu scorul cel mai mare, în ordinea din document.
 
+**Cum s-a făcut în 3B (Q59).** Metoda se alege la reprocesare: `POST /documents/{id}/reprocess` primește corpul opțional
+`{ "method": "llm" | "classic" }` (implicit `llm`, iar un apel fără corp merge ca până acum). Metoda se scrie pe document
+(`documents.analysis_method`) și **rămâne scrisă** după analiză; workerul o citește prin `getDocumentForAnalysis`, iar
+`analyseDocument` o trimite la `analyseDocumentClassic` (aceeași funcție ca pentru cererea explicită). Rezultatul este
+același ca la metoda cu model: conceptele primesc `origin = 'classic'`, trec prin `verifySource`, se unesc cu cele
+existente după nume (K2), iar **zero concepte** dă `NO_CONCEPTS_EXTRACTED` (Q52, C). Nu consumă cotă și nu scrie în
+`llm_calls`. Materialele clasice au **exact un pasaj sursă** și un citat care este o propoziție a acelui pasaj;
+termenii vin din propoziții de definiție („X este …”, „X reprezintă …”, „X înseamnă …”) și din scorul TF-IDF pe
+propoziții; întrebările „completează” se fac doar când termenul dispare din enunț și există 3 distractori care nu apar
+în propoziție. Cuvintele funcționale nu sunt termeni (lista este în `classic.ts`).
+
 **Activarea la extragere.** `analyseDocument` nu trece singură pe rezerva clasică: la `LLM_QUOTA_EXHAUSTED` sau `LLM_UNAVAILABLE`
 documentul ajunge „Eroare” cu acel cod, iar studentul alege „Analizează fără model” (Segmentul 6). **Fără rută nouă
 (decizia autoarei):** `POST /documents/{id}/reprocess` primește un câmp opțional `method` în corp, cu valorile `llm`

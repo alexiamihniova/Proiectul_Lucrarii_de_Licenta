@@ -794,6 +794,9 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 
 ### Q59. Rezerva clasică prin `POST /documents/{id}/reprocess`, cu câmpul `method`
 
+- **Implementat în 3B (08.12.2026).** Corpul opțional `{ method }`, coloana `documents.analysis_method` (migrarea 0003),
+  citirea în worker, `openapi.json` regenerat. Detalii în `llm.md` §8.
+
 - **Decizie (29.11.2026).** Fără rută nouă. `reprocess` primește în corp un câmp opțional `method`: `llm` (implicit)
   sau `classic`. Cu `classic`, documentul intră în coadă și worker-ul apelează `analyseDocumentClassic`.
 - **Pentru 3B.** Schimbarea de contract (schema Zod, `make openapi`, mențiune în commit) și purtarea metodei până

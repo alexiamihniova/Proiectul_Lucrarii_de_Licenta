@@ -318,10 +318,11 @@ function queries(executor: Executor) {
       documentId: number,
       fromStatus: DocumentStatus,
       toStatus: DocumentStatus,
+      method: 'llm' | 'classic' = 'llm',
     ): Promise<DocumentRow | null> {
       const [row] = await executor
         .update(documents)
-        .set({ status: toStatus, errorReason: null })
+        .set({ status: toStatus, errorReason: null, analysisMethod: method })
         .where(and(eq(documents.id, documentId), eq(documents.status, fromStatus)))
         .returning();
       return row ?? null;
@@ -372,13 +373,21 @@ function queries(executor: Executor) {
     },
 
     /** Who owns a document that is not deleted, for the quota of the analysis (never for a prompt). */
-    async ownerOf(documentId: number): Promise<{ userId: number; subjectId: number } | null> {
+    async ownerOf(documentId: number): Promise<{
+      userId: number;
+      subjectId: number;
+      method: 'llm' | 'classic';
+    } | null> {
       const [row] = await executor
-        .select({ userId: subjects.userId, subjectId: subjects.id })
+        .select({
+          userId: subjects.userId,
+          subjectId: subjects.id,
+          method: documents.analysisMethod,
+        })
         .from(documents)
         .innerJoin(subjects, eq(subjects.id, documents.subjectId))
         .where(and(eq(documents.id, documentId), ne(documents.status, 'deleted')));
-      return row ?? null;
+      return row ? { ...row, method: row.method === 'classic' ? 'classic' : 'llm' } : null;
     },
 
     /** The stored structure of a document, or `null` while there is no text. */

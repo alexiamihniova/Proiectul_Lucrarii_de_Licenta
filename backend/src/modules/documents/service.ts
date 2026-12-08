@@ -450,9 +450,10 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       ]);
     },
 
-    async reprocessDocument(actor, documentId) {
+    async reprocessDocument(actor, documentId, options = {}) {
+      const method = options.method ?? 'llm';
       const queued = await applyEvent(actor, documentId, 'reprocess_requested', (current, next) =>
-        repository.requeue(documentId, current.status as DocumentStatus, next),
+        repository.requeue(documentId, current.status as DocumentStatus, next, method),
       );
       return toDocumentView(queued);
     },

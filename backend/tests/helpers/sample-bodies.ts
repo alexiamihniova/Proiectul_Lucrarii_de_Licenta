@@ -14,6 +14,7 @@ export const BODIES: Record<string, unknown> = {
   createSubject: { name: 'Baze de date' },
   renameSubject: { name: 'BD' },
   renameDocument: { file_name: 'curs-sql.pdf' },
+  reprocessDocument: { method: 'classic' },
   createConcept: {
     name: 'Cheie primară',
     definition: 'Identifică unic un rând.',

@@ -19,7 +19,9 @@ import type { AnalyseDocument, DocumentsService } from '../documents/service.js'
 import { EXTRACT_CONCEPTS_PROMPT_VERSION } from '../llm/service.js';
 import type { ExtractConceptsOutput, LlmService } from '../llm/service.js';
 import { createAnalysisRepository } from './repository.js';
+import { classicExtractConcepts } from './classic.js';
 import { selectConcepts } from './concepts.js';
+import { verifySource } from './verify.js';
 
 export * from './concepts.js';
 export * from './classic.js';
@@ -81,10 +83,85 @@ export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisServic
     return batches;
   }
 
+  /**
+   * Q52 (decision C): "Gata" means at least one concept. Nothing new and nothing already there
+   * (a reprocessing of a document that has concepts is fine): the document is an error.
+   * Saves what the selection decided, in one transaction.
+   */
+  async function persist(
+    selection: ReturnType<typeof selectConcepts>,
+    realIds: ReadonlySet<number>,
+    origin: 'model' | 'classic',
+    subjectId: number,
+  ): Promise<number> {
+    if (
+      selection.create.length === 0 &&
+      selection.link.length === 0 &&
+      (await repository.countLinkedPassages([...realIds])) === 0
+    ) {
+      throw new AppError('NO_CONCEPTS_EXTRACTED');
+    }
+    await repository.saveExtraction({
+      subjectId,
+      create: selection.create.map((concept) => ({ ...concept, origin })),
+      link: selection.link,
+    });
+    return selection.create.length;
+  }
+
+  /**
+   * The classic method (llm.md §8): no model, no quota, no journal row. Every concept cites an exact
+   * sentence of the document, and still goes through `verifySource`, like any other source (RB1).
+   */
+  async function runClassic(
+    documentId: number,
+    signal?: AbortSignal,
+  ): Promise<{ created: number }> {
+    if (signal?.aborted) throw signal.reason;
+    const owner = await deps.documents.getDocumentForAnalysis(documentId);
+    if (!owner) throw new AppError('NOT_FOUND');
+    const structure = await deps.documents.getStructureForAnalysis(documentId);
+    if (!structure) throw new AppError('DOCUMENT_NOT_READY');
+    const realIds = new Set(structure.passages.map((p) => p.id));
+    const sentences = structure.sentences.map((s) => ({
+      id: s.position + 1,
+      passageId: s.passageId,
+      text: s.text,
+    }));
+    const passages = structure.passages.map((p) => ({ id: p.id, text: p.text }));
+    const verified = classicExtractConcepts(sentences).filter((concept) => {
+      const check = verifySource({
+        passages,
+        passageId: concept.passageIds[0]!,
+        quote: concept.quote,
+      });
+      return check.c2 && check.c3;
+    });
+    const selection = selectConcepts({
+      replies: [
+        {
+          concepts: verified.map((c) => ({
+            name: c.name,
+            definition: c.definition,
+            passage_ids: c.passageIds,
+          })),
+        },
+      ],
+      documentPassageIds: realIds,
+      existingConcepts: await repository.conceptsOfSubject(owner.subjectId),
+    });
+    return { created: await persist(selection, realIds, 'classic', owner.subjectId) };
+  }
+
   const analyseDocument: AnalyseDocument = async (input, signal, clock) => {
     if (signal.aborted) throw signal.reason;
     const owner = await deps.documents.getDocumentForAnalysis(input.documentId);
     if (!owner) throw new AppError('NOT_FOUND');
+    // the method chosen at the reprocessing (Q59) stays recorded on the document
+    if (owner.method === 'classic') {
+      await runClassic(input.documentId, signal);
+      return;
+    }
     const structure = await deps.documents.getStructureForAnalysis(input.documentId);
     if (!structure) throw new AppError('DOCUMENT_NOT_READY');
     const documentPassages = structure.passages;
@@ -145,24 +222,11 @@ export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisServic
       existingConcepts: await repository.conceptsOfSubject(owner.subjectId),
     });
     if (signal.aborted) throw signal.reason;
-    // Q52 (decision C): "Gata" means at least one concept. Nothing new and nothing already there
-    // (a reprocessing of a document that has concepts is fine): the document is an error.
-    if (
-      selection.create.length === 0 &&
-      selection.link.length === 0 &&
-      (await repository.countLinkedPassages([...realIds])) === 0
-    ) {
-      throw new AppError('NO_CONCEPTS_EXTRACTED');
-    }
-    await repository.saveExtraction({
-      subjectId: owner.subjectId,
-      create: selection.create.map((concept) => ({ ...concept, origin: 'model' as const })),
-      link: selection.link,
-    });
+    const created = await persist(selection, realIds, 'model', owner.subjectId);
     deps.log.info(
       {
         document_id: input.documentId,
-        created: selection.create.length,
+        created,
         linked: selection.link.length,
       },
       'concepts extracted',
@@ -171,9 +235,6 @@ export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisServic
 
   return {
     analyseDocument,
-    // STUB (Segment 3A): implemented by the classic-method step of 3B.
-    analyseDocumentClassic: () => {
-      throw new AppError('NOT_IMPLEMENTED');
-    },
+    analyseDocumentClassic: (input) => runClassic(input.documentId),
   };
 }

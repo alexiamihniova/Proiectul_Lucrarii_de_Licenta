@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DOCUMENT_FORMATS } from '../../core/domain.js';
+import { DOCUMENT_ANALYSIS_METHODS, DOCUMENT_FORMATS } from '../../core/domain.js';
 import { ERROR_CODES } from '../../core/errors.js';
 import { Id, IdParam, PaginationQuery, Timestamp, paginated } from '../../core/http.js';
 
@@ -50,6 +50,18 @@ export const DocumentListQuery = PaginationQuery.extend({
   subject_id: IdParam.optional(),
   status: DocumentStatusEnum.optional(),
 });
+
+/** Q59: the classic method is chosen at the reprocessing, not through a route of its own. */
+export const DocumentReprocess = z
+  .object({
+    method: z
+      .enum(DOCUMENT_ANALYSIS_METHODS)
+      .default('llm')
+      .describe(
+        '`llm` (default): the model extracts the concepts. `classic`: no model, no quota (llm.md §8); offered after LLM_QUOTA_EXHAUSTED or LLM_UNAVAILABLE.',
+      ),
+  })
+  .meta({ id: 'DocumentReprocess' });
 
 export const DocumentRename = z
   .object({ file_name: z.string().trim().min(1).max(255) })

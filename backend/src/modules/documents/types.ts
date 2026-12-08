@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import type { UserActor } from '../../core/actor.js';
 import type { Passage } from '../../core/api-schemas.js';
 import type { Config } from '../../core/config.js';
-import type { DocumentFormat } from '../../core/domain.js';
+import type { DocumentAnalysisMethod, DocumentFormat } from '../../core/domain.js';
 import type { Database } from '../../db/client.js';
 import type { UserFileStore } from '../auth/service.js';
 import type { Document, Subject, UploadQuota } from './schemas.js';
@@ -243,7 +243,11 @@ export interface DocumentsService {
   ): Promise<DocumentView>;
   deleteDocument(actor: UserActor, documentId: number): Promise<void>;
   /** → DOCUMENT_ALREADY_PROCESSING (C-09) */
-  reprocessDocument(actor: UserActor, documentId: number): Promise<DocumentView>;
+  reprocessDocument(
+    actor: UserActor,
+    documentId: number,
+    options?: { method?: DocumentAnalysisMethod },
+  ): Promise<DocumentView>;
   openDocumentFile(actor: UserActor, documentId: number): Promise<DocumentFile>;
   /** → DOCUMENT_NOT_READY */
   listPassages(
@@ -273,7 +277,12 @@ export interface DocumentsService {
    * analysed, or `null` when it does not exist or is deleted. `userId` only serves the quota of
    * model calls; it never goes into a prompt. Stub until 3B.
    */
-  getDocumentForAnalysis(documentId: number): Promise<{ userId: number; subjectId: number } | null>;
+  getDocumentForAnalysis(documentId: number): Promise<{
+    userId: number;
+    subjectId: number;
+    /** How the document is analysed (Q59); absent means `llm`. */
+    method?: 'llm' | 'classic';
+  } | null>;
 
   // background work (design 4, 9)
   /** Claims the oldest queued document and processes it. `false` when the queue is empty. */
