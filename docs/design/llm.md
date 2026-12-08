@@ -82,9 +82,14 @@ din liste și generare, și redevine activ dacă o analiză ulterioară îi leag
 `concepts.active boolean not null default true` (3B, migrare cu inversă scrisă de mână). Q51 este închisă odată cu Q57;
 testele 3A nu depind de decizie.
 
-**Documentul „Gata” fără concepte (Q52).** După Segmentul 3 un document devine „Gata” **cu zero concepte** dacă
-modelul nu a găsit niciunul valid (text prea scurt în sens semantic, listă de tabele etc.): nu este eroare,
-studentul vede mesajul „Nu am găsit concepte” și poate adăuga manual (RF8). Dacă toate cererile eșuează
+**„Gata” înseamnă cel puțin un concept (Q52, decizia C, 08.12.2026).** Dacă după analiză nu rămâne niciun concept
+verificat (modelul a dat listă goală sau toate conceptele au picat la verificarea pasajelor) și documentul nu are deja
+concepte (o reprocesare a unui document care are concepte nu este eroare), documentul trece în „Eroare” cu codul
+`NO_CONCEPTS_EXTRACTED` (HTTP 422; mesajul este în catalogul `core/errors.ts`) și poate fi reprocesat sau analizat fără
+model (§8). Jurnalul arată cauza: `items_received > 0` și `items_accepted = 0` înseamnă concepte respinse, `0` și `0`
+înseamnă răspuns gol. Această regulă înlocuiește „Gata” cu zero concepte din prima variantă a proiectării; testele 3A
+corespunzătoare au fost schimbate cu acordul autoarei. **Pentru actualizarea SRS:** mesajul nou (M-nou, „Nu am găsit
+concepte verificabile …”) și invariantul „Gata ⇒ ≥ 1 concept” se adaugă în SRS la actualizarea ulterioară. Dacă toate cererile eșuează
 (M07), documentul este „Eroare” cu `LLM_UNAVAILABLE` și nimic nu se salvează. Dacă cota se epuizează,
 „Eroare” cu `LLM_QUOTA_EXHAUSTED`, cu oferta rezervei clasice (§8).
 

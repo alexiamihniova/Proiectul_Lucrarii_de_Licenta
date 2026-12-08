@@ -65,7 +65,7 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 | Q49 | Citirea configurărilor înainte de Segmentul 7 | 2, 7 | Confirmată |
 | Q50 | Interogări de citire peste tabelele altor module: un singur loc (`shared-queries`) | 1, 2, 5 | Confirmată |
 | Q51 | Conceptele rămase fără pasaje după ștergerea unui document | 2, 3 | Închisă prin Q57 (29.11.2026) |
-| Q52 | Analiza înainte de Segmentul 3: documentul devine „Gata” fără concepte | 2, 3 | Amânată (3) |
+| Q52 | Analiza înainte de Segmentul 3: documentul devine „Gata” fără concepte | 2, 3 | Închisă prin C (08.12.2026) |
 | Q53 | Limita de 60 s pentru analiză: valoare provizorie | 2, 3 | Confirmată (provizorie) |
 | Q54 | Rularea cozii în procesul worker (Segmentul 2C) | 2 | Confirmată |
 
@@ -657,6 +657,12 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   Segmentul 3. `documents` poate primi ulterior o funcție de curățare ca dependență.
 
 ### Q52. Analiza înainte de Segmentul 3: documentul devine „Gata” fără concepte
+
+- **Închisă (08.12.2026), decizia C.** Zero concepte după analiză → documentul trece în „Eroare” cu codul nou
+  `NO_CONCEPTS_EXTRACTED` (reprocesare posibilă). Invariant: „Gata” înseamnă cel puțin un concept. O reprocesare a
+  unui document care are deja concepte nu este eroare. Au fost schimbate cu acordul autoarei testele 3A care cereau
+  „Gata” la zero concepte (`analysis-service`, `analysis-port`). **De adăugat în SRS** la actualizarea ulterioară:
+  mesajul nou și invariantul. Mai jos: istoricul, cu opțiunile A, B, C.
 
 - **Decizie (23.11.2026).** Amânat către Segmentul 3, cum a fost propus.
 - **Dependență.** Trecerea în „Gata” urmează extragerii conceptelor (RF7), care este a

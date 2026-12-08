@@ -124,10 +124,27 @@ describe('analyseDocument', () => {
     expect(row).toMatchObject({ items_received: 3, items_accepted: 2 });
   });
 
-  it('when the document has no concepts for the model the document is still a success (Q52)', async () => {
+  // Q52, decision C (08.12.2026; replaces "a document with no concepts is still a success"):
+  // "Gata" means at least one concept, so an analysis that leaves none is an error.
+  it('no concept left after the analysis: NO_CONCEPTS_EXTRACTED, nothing saved (Q52, C)', async () => {
     env.fake.enqueue('extract_concepts', { output: { concepts: [] } });
-    await expect(run()).resolves.toBeUndefined();
+    await expect(run()).rejects.toMatchObject({ code: 'NO_CONCEPTS_EXTRACTED' });
     expect(await savedConcepts()).toEqual([]);
+  });
+
+  it('concepts that all fail the check of their passages leave none: the same error, and the journal says why (Q52, C)', async () => {
+    env.fake.enqueue('extract_concepts', {
+      output: { concepts: [{ name: 'Fantomă', definition: 'x', passage_ids: [99] }] },
+    });
+    await expect(run()).rejects.toMatchObject({ code: 'NO_CONCEPTS_EXTRACTED' });
+    const [row] = await env.journal();
+    expect(row).toMatchObject({ items_received: 1, items_accepted: 0 });
+  });
+
+  it('a reprocessing that finds nothing new is fine when the document already has concepts (Q47, Q52)', async () => {
+    await run();
+    env.fake.enqueue('extract_concepts', { output: { concepts: [] } });
+    await expect(run(analysis({ promptVersion: 'extract-test-2' }))).resolves.toBeUndefined();
   });
 
   it('keeps at most 100 concepts per document (RF7), over several batches', async () => {

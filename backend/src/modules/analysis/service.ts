@@ -46,8 +46,8 @@ export interface AnalysisService {
   /**
    * The function the documents worker calls (the port of 2C). Extracts the concepts of a document
    * whose text is stored, verifies their passages, saves them. Resolves → the document becomes
-   * "Gata" (possibly with zero concepts, Q52). Throws `AppError`: `LLM_UNAVAILABLE` (M07,
-   * nothing saved), `LLM_QUOTA_EXHAUSTED` (nothing saved). Honours `signal` and the `WorkClock`.
+   * "Gata", which means at least one concept (Q52, decision C). Throws `AppError`: `LLM_UNAVAILABLE`
+   * (M07, nothing saved), `LLM_QUOTA_EXHAUSTED` (nothing saved), `NO_CONCEPTS_EXTRACTED`. Honours `signal` and the `WorkClock`.
    */
   analyseDocument: AnalyseDocument;
   /**
@@ -139,6 +139,15 @@ export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisServic
       existingConcepts: await repository.conceptsOfSubject(owner.subjectId),
     });
     if (signal.aborted) throw signal.reason;
+    // Q52 (decision C): "Gata" means at least one concept. Nothing new and nothing already there
+    // (a reprocessing of a document that has concepts is fine): the document is an error.
+    if (
+      selection.create.length === 0 &&
+      selection.link.length === 0 &&
+      (await repository.countLinkedPassages([...realIds])) === 0
+    ) {
+      throw new AppError('NO_CONCEPTS_EXTRACTED');
+    }
     await repository.saveExtraction({
       subjectId: owner.subjectId,
       create: selection.create.map((concept) => ({ ...concept, origin: 'model' as const })),

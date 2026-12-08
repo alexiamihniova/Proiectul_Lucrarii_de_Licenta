@@ -135,6 +135,15 @@ export const ERRORS = {
     message:
       'Limita zilnică de generare a fost atinsă. Poți relua mai târziu sau poți folosi generarea clasică, fără model.',
   },
+  /**
+   * Q52 (decision C): after the analysis not one verified concept is left, so the document is not
+   * "Gata" (an invariant: "Gata" means at least one concept). The student can reprocess it.
+   */
+  NO_CONCEPTS_EXTRACTED: {
+    status: 422,
+    message:
+      'Nu am găsit concepte verificabile în acest document. Verifică dacă fișierul conține text de curs, apoi reprocesează-l sau folosește analiza fără model.',
+  },
   SOURCE_NOT_VERIFIED: {
     status: 422,
     srs: 'M09',

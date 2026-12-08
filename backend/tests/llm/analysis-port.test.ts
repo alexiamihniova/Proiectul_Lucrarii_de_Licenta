@@ -10,6 +10,7 @@ import { FakeLLMClient, createLlmService, systemClock } from '../../src/modules/
 import {
   buildDocumentsTestApp,
   createSubject,
+  actorOf,
   documentRow,
   upload,
 } from '../helpers/documents-app.js';
@@ -147,13 +148,20 @@ describe('the document queue with the real analysis', () => {
     expect((await documentRow(ctx.pool, id))?.error_reason).toBe('LLM_QUOTA_EXHAUSTED');
   });
 
-  it('a document with no concepts is "ready" all the same (Q52)', async () => {
+  // Q52, decision C (08.12.2026; replaces "a document with no concepts is ready all the same")
+  it('a document with no concept left ends in "error" with NO_CONCEPTS_EXTRACTED, can be reprocessed, and then is "ready" (Q52, C)', async () => {
     fake = new FakeLLMClient();
     for (let i = 0; i < 10; i++) fake.enqueue('extract_concepts', { output: { concepts: [] } });
     const id = await upload(ctx.app, user, subjectId);
     startRealWorker();
-    await waitFor(async () => (await status(id)) === 'ready', 8000, 'ready');
+    await waitFor(async () => (await status(id)) === 'error', 8000, 'error');
+    expect((await documentRow(ctx.pool, id))?.error_reason).toBe('NO_CONCEPTS_EXTRACTED');
     expect(await conceptsOf()).toEqual([]);
+
+    fake.reset(); // the model now answers normally
+    await ctx.app.documents.reprocessDocument(actorOf(user), id);
+    await waitFor(async () => (await status(id)) === 'ready', 8000, 'ready after reprocessing');
+    expect((await conceptsOf()).length).toBeGreaterThan(0);
   });
 
   it('time spent waiting for the rate limiter does not count against the 60 s limit (Q53, Q56)', async () => {
