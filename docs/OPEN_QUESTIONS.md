@@ -839,6 +839,18 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
   neutilizați, 2,9 GB comprimați. **Nu s-a dovedit nicio cauză**; memoria aproape epuizată a mașinii este de notat ca
   observație, nu ca explicație. Două procese worker rămase în urmă de la testele mele de pornire (le-am oprit) au
   furat documente în rularea imediat anterioară; testul pornește acum `node` direct, nu învelișul `tsx`.
+- **Verificare ieftină a ipotezei „presiune de memorie” (08.12.2026) — rămâne observație, nu cauză.** Șase rulări complete
+  alternate (`make test`, 1005 de teste), fără modificări de teste, după închiderea Figma: 3 implicite și 3 cu
+  `--maxWorkers=2` (cu `fileParallelism: false` suita rulează oricum un fișier odată, deci diferența așteptată e mică).
+  **Toate 6 trecute (1005/1005)**, durate 77–100 s: implicit 100, 84, 81 s; `--maxWorkers=2` 90, 77, 84 s. Memoria nu a ajuns
+  la ≥ 3 GB liberi: măsurat ca pagini libere + inactive + speculative, 1,4–1,7 GB (32–40 % „free percentage” după
+  `memory_pressure`; imediat după închiderea Figma s-a văzut 2,6 GB și 57 %); pentru mai mult ar fi trebuit închise
+  aplicații ale autoarei (Chrome, Word, VS Code), ceea ce nu s-a făcut. Load la start 4,6–8,9. Suma memoriei rezidente a
+  tuturor proceselor în timpul rulărilor: 4,9–5,2 GB din 8,6 GB. Cele mai mari procese (instantaneu după rulări; eșantionarea
+  din timpul rulărilor a avut o greșeală de script și nu a produs date): Figma Helper (Renderer) 414 MB, claude 266 MB,
+  Code Helper (Renderer) 246 MB, Microsoft Word 146 MB, Figma 131 MB. Concluzie: la această memorie și cu aceste încărcări
+  nu a picat nimic; ipoteza nu se confirmă și nu se infirmă (eșecurile din 01 și 08.12 au apărut cu 41 % memorie liberă și
+  load 6, iar aici 32–40 % liberă și load 4,6–8,9 nu au picat).
 - **Testele cu ceas adăugate în 3B:** `tests/llm/interruption.test.ts`, testul cu procesul real de worker și SIGTERM
   (așteaptă fiecare condiție prin polling cu termen-limită, fără sleep fix; pornirea procesului durează câteva secunde),
   și `tests/llm/startup-limits.test.ts` (pornește procesele reale; termen 30 s). Dacă apar pe lista de instabile, se
