@@ -133,7 +133,6 @@ export class GeminiClient implements LLMClient {
               contents: [{ role: 'user', parts: [{ text: prompt.user }] }],
               generationConfig: {
                 responseMimeType: 'application/json',
-                temperature: 0,
                 maxOutputTokens: this.maxOutputTokens,
               },
             }),

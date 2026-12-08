@@ -104,6 +104,21 @@ Ce se adaugă (modificare compatibilă, 3A scrie tipurile, 3B le implementează)
   **Propunere: `fetch`**, fiindcă trei metode nu justifică un SDK.
 - `FakeLLMClient` rămâne cum este; în 3A `enqueue` primește și `quota_exhausted` și `retryAfterMs`. Testele nu apelează niciodată API-ul real.
 
+**Verificat în documentația oficială (08.12.2026, fără cheie).** Citit pe paginile Google AI Studio / Gemini API.
+- *Confirmat:* calea `POST /v1beta/models/{model}:generateContent`; textul răspunsului la `candidates[].content.parts[].text`;
+  `Candidate.finishReason` (`STOP`, `MAX_TOKENS`, `SAFETY` …); `promptFeedback.blockReason` („prompt blocat, fără candidați”);
+  câmpurile `usageMetadata.promptTokenCount`, `candidatesTokenCount`, `totalTokenCount` (și `thoughtsTokenCount`);
+  `responseMimeType` cu `application/json` și `maxOutputTokens` în `GenerationConfig`; limitele sunt **pe proiect**, nu pe
+  cheie; RPD se resetează la **miezul nopții, ora Pacificului** (de aceea `LLM_QUOTA_DAY_TIMEZONE=America/Los_Angeles`);
+  pentru 429, 408 și 5xx se recomandă backoff exponențial cu jitter și număr limitat de încercări.
+- *Corectat în client:* `temperature` nu se mai trimite (documentația: ignorat la modelele noi, iar pentru unele va da 400).
+- *Rămâne de verificat cu cheia autoarei:* (1) antetul cheii `x-goog-api-key` (paginile de referință citite nu îl arată);
+  (2) numele `systemInstruction` și `generationConfig` în corpul cererii (pagina de referință le arată doar în
+  configurările Live/AuthToken, camelCase); (3) forma corpului 429 (`error.details`, `QuotaFailure`, `quotaId` cu
+  „PerDay”/„PerMinute”) și antetul `Retry-After`: **documentația nu le descrie**; clientul presupune forma văzută în
+  rapoartele publice, iar când detaliile lipsesc tratează 429 ca limită pe minut (reîncercare limitată, nu „cotă epuizată”);
+  (4) `generateContent` apare marcat „Legacy” pe unele pagini, în favoarea Interactions API: de urmărit, fără efect acum.
+
 ## 3. Cote și limitator
 
 **Limitator global (`RateLimiter`).** Token bucket în memoria procesului worker: **capacitate 1** (fără rafală: Google poate

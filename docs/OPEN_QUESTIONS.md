@@ -666,6 +666,20 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 - **Acum.** Testele injectează o analiză falsă, ca să verifice eșecul, limita de timp și
   rezultatele tardive.
 
+- **Întrebare redeschisă (08.12.2026), de decis: ce înseamnă „Gata” fără concepte.** Testele 3A (`analysis-service`,
+  `analysis-port`) cer ca un document fără niciun concept să fie „Gata”; 3B le respectă și **nu a luat o decizie nouă**.
+  Opțiuni, cu consecințe:
+  - **A (acum): „Gata” cu zero concepte** și mesajul „Nu am găsit concepte” (RF8: adăugare manuală). Simplu; dar un
+    document la care toate conceptele au fost respinse la verificare (modelul a răspuns, nimic nu a trecut de RB1) arată
+    studentului la fel ca un text fără concepte, iar cauza reală se pierde.
+  - **B (propunerea autoarei): „Eroare” cu mesaj și reprocesare când modelul a dat concepte și **niciunul** nu a rămas
+    verificat; „Gata” numai când modelul a răspuns valid cu listă goală.** Distinge „nu există concepte” de „nu s-a
+    putut verifica nimic”; cere un cod de eroare nou și schimbarea unui test din 3A (`a document with no concepts … ready`
+    rămâne valabil doar pentru lista goală).
+  - **C: „Eroare” pentru orice zero concepte.** Cel mai strict; un document de tabele sau imagini ar fi mereu „Eroare”.
+  Până la decizie, 3B implementează A și contorizează `items_received` / `items_accepted`, deci cazul B se poate detecta
+  din jurnal (`items_received > 0` și `items_accepted = 0`).
+
 ### Q53. Limita de 60 s pentru analiză: valoare provizorie
 
 - **Starea reală a cerinței.** 60 s apare în Dosar, ca pragul evenimentului PE („procesare
@@ -808,6 +822,18 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 - **Suita completă pe `41917c1` (04.12.2026):** `make test` 992/992 în 76 s, load 1,29 la start și 7,19 la final, fără eșec
   de timp (încărcarea de la final include suita în sine și procese de sistem).
 - **La o reapariție** se notează imediat `uptime`, `memory_pressure`, `vm_stat` și `top -l 1 -o cpu -n 5`.
+
+### Q61. Întrebare pentru client: reîncercările consumă din cota utilizatorului?
+
+- **Starea (08.12.2026).** Q44 numără **apeluri**. Implementarea numără orice rând din `llm_calls`, deci reîncercările
+  eșuate (C-14: răspuns invalid, timeout, eroare; și cele după 429) scad atât din cota **utilizatorului** (60 pe zi), cât
+  și din bugetul **proiectului** (80 % din RPD). Furnizorul le numără oricum pe proiect.
+- **Întrebarea.** Reîncercările eșuate trebuie să scadă din cota utilizatorului sau doar din cea a proiectului?
+- **Consecința variantei actuale.** O pană a furnizorului (5xx, timeout, 429 repetate) poate consuma cele 60 de apeluri
+  ale unui student într-o zi fără ca el să fi primit nimic: 3 încercări per cerere logică înseamnă 20 de cereri
+  eșuate. Varianta „doar proiect” ar proteja studentul, dar o pană lungă ar goli bugetul proiectului pentru toți.
+- **Acum.** Comportamentul nu s-a schimbat (decizia Q44). Dacă se alege „doar proiect”, se schimbă numai `reserveCall`
+  (contorul utilizatorului numără doar rândurile cu `attempt = 1`, nu și reîncercările) și un test nou.
 
 ## Confirmate (istoric)
 
