@@ -371,6 +371,16 @@ function queries(executor: Executor) {
       return rows.map(toPassage);
     },
 
+    /** Who owns a document that is not deleted, for the quota of the analysis (never for a prompt). */
+    async ownerOf(documentId: number): Promise<{ userId: number; subjectId: number } | null> {
+      const [row] = await executor
+        .select({ userId: subjects.userId, subjectId: subjects.id })
+        .from(documents)
+        .innerJoin(subjects, eq(subjects.id, documents.subjectId))
+        .where(and(eq(documents.id, documentId), ne(documents.status, 'deleted')));
+      return row ?? null;
+    },
+
     /** The stored structure of a document, or `null` while there is no text. */
     async structureOf(documentId: number): Promise<DocumentStructure | null> {
       const [document] = await executor

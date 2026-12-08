@@ -19,6 +19,7 @@ export * from './client.js';
 export * from './schemas.js';
 export { FakeLLMClient } from './fake.js';
 export { GeminiClient } from './gemini.js';
+export { EXTRACT_CONCEPTS_PROMPT_VERSION } from './prompts/index.js';
 export type { GeminiClientOptions } from './gemini.js';
 export * from './limits.js';
 export * from './quota.js';

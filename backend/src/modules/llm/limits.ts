@@ -1,3 +1,4 @@
+import { ConfigError } from '../../core/config.js';
 import type { Config } from '../../core/config.js';
 import { AppError } from '../../core/errors.js';
 import type { LlmOperation } from '../../core/domain.js';
@@ -46,9 +47,9 @@ export function llmLimitsFromConfig(config: Config): LlmLimits {
       ['LLM_MODEL_RPD', llm.modelRpd],
     ] as const) {
       if (value === undefined) {
-        throw new Error(
-          `${name} is required unless LLM_PROVIDER=fake: read the limit of your project and model in AI Studio`,
-        );
+        throw new ConfigError([
+          `${name}: required unless LLM_PROVIDER=fake; read the limit of your project and model in AI Studio`,
+        ]);
       }
     }
   }

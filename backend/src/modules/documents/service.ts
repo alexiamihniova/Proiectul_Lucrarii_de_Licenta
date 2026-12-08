@@ -1,3 +1,4 @@
+import { createWorkTimer } from './work-timer.js';
 import type { UserActor } from '../../core/actor.js';
 import type { DocumentFormat, DocumentStatus } from '../../core/domain.js';
 import { AppError, ERRORS } from '../../core/errors.js';
@@ -74,6 +75,9 @@ const COMPLEXITY_MESSAGE =
 
 /** A user event on a document: the next status is decided by the state machine, not here. */
 type UserEvent = Extract<DocumentEvent, 'reprocess_requested' | 'renamed' | 'deleted'>;
+
+/** Margin added to the longest rate-limiter wait before a processing document counts as stuck. */
+const STUCK_MARGIN_SECONDS = 15;
 
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
   const { config, db, log } = deps;
@@ -229,9 +233,9 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
     outerSignal: AbortSignal | undefined,
   ): Promise<void> {
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      config.documents.processingTimeoutSeconds * 1000,
+    // the limit counts work, not the waiting for the rate limiter (Q53, Q56)
+    const timer = createWorkTimer(config.documents.processingTimeoutSeconds * 1000, () =>
+      controller.abort(),
     );
     const stopWithOuter = () => controller.abort();
     outerSignal?.addEventListener('abort', stopWithOuter, { once: true });
@@ -254,7 +258,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
         const structure = structureText(extracted, { maxPages: config.upload.maxPages });
         if (!(await repository.storeStructure(claimed, structure))) return; // C-08, C-10
       }
-      await analyse({ documentId: claimed.id }, controller.signal);
+      await analyse({ documentId: claimed.id }, controller.signal, timer.clock);
     })();
     work.catch(() => undefined); // a result that comes after the race is lost is dropped
 
@@ -273,7 +277,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
         await repository.finishClaimed(claimed, failed, reasonOf(error, claimed.id));
       }
     } finally {
-      clearTimeout(timer);
+      timer.stop();
       outerSignal?.removeEventListener('abort', stopWithOuter);
     }
   }
@@ -488,10 +492,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
 
     getStructureForAnalysis: (documentId) => repository.structureOf(documentId),
 
-    // STUB (Segment 3A): implemented by 3B, with the repository query it needs.
-    getDocumentForAnalysis: () => {
-      throw new AppError('NOT_IMPLEMENTED');
-    },
+    getDocumentForAnalysis: (documentId) => repository.ownerOf(documentId),
 
     // background work (design 4, 9)
     async processNextDocument(signal) {
@@ -506,7 +507,14 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
     async failStuckDocuments() {
       const failed = nextDocumentStatus('processing', 'processing_failed');
       if (failed === null) return 0;
-      const cutoff = new Date(now().getTime() - config.documents.processingTimeoutSeconds * 1000);
+      // A document may legitimately wait for the rate limiter, which the work timer does not count
+      // (llm.md §1): it is "stuck" only after the limit, the longest wait and a margin. With the
+      // fake provider there is no such wait, so the limit alone applies.
+      const waitSeconds =
+        config.llm.provider === 'fake' ? 0 : config.llm.rateWaitMaxSeconds + STUCK_MARGIN_SECONDS;
+      const cutoff = new Date(
+        now().getTime() - (config.documents.processingTimeoutSeconds + waitSeconds) * 1000,
+      );
       return repository.failProcessingStartedBefore(cutoff, failed, 'DOCUMENT_PROCESSING_TIMEOUT');
     },
 

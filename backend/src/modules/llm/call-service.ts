@@ -45,6 +45,9 @@ export interface LlmService {
     context: Pick<LlmCallContext, 'documentId'>,
     items: { received: number; accepted: number },
   ): Promise<void>;
+
+  /** For the extraction cache (llm.md §4): did the extraction of this document succeed with this prompt version? */
+  hasExtracted(documentId: number, promptVersion: string): Promise<boolean>;
 }
 
 export interface LlmServiceDeps {
@@ -174,6 +177,12 @@ export function createLlmService(deps: LlmServiceDeps): LlmService {
         }),
       );
     },
+    hasExtracted: (documentId, promptVersion) =>
+      repository.hasSuccessfulCall({
+        documentId,
+        operation: 'extract_concepts',
+        promptVersion,
+      }),
     async recordItems(context, items) {
       if (context.documentId === null) return;
       await repository.recordItems(

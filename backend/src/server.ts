@@ -1,11 +1,13 @@
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig, loadEnvFile } from './core/config.js';
 import { createDatabase } from './db/client.js';
+import { llmLimitsFromConfig } from './modules/llm/service.js';
 
 /** HTTP entry point: `npm run dev` / `npm start`. */
 async function main(): Promise<void> {
   loadEnvFile();
   const config = loadConfig();
+  llmLimitsFromConfig(config); // a real provider without its limits: refuse to start, before opening anything
   const db = createDatabase({ url: config.database.url, poolMax: config.database.poolMax });
   const app = await buildApp({ config, db });
 

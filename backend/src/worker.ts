@@ -8,6 +8,15 @@ import { createDatabase } from './db/client.js';
 import type { Database } from './db/client.js';
 import { authWorkerTasks, createAuthService } from './modules/auth/service.js';
 import { createDocumentsService, documentsWorkerTasks } from './modules/documents/service.js';
+import { createAnalysisService } from './modules/analysis/service.js';
+import {
+  EXTRACT_CONCEPTS_PROMPT_VERSION,
+  createLlmClient,
+  createLlmService,
+  llmLimitsFromConfig,
+  systemClock,
+} from './modules/llm/service.js';
+import type { LlmLimits } from './modules/llm/service.js';
 import { createPasswordResetSender } from './modules/reminders/service.js';
 
 /**
@@ -15,14 +24,39 @@ import { createPasswordResetSender } from './modules/reminders/service.js';
  * Segments register their tasks in `collectTasks()` by calling a function exported from
  * their module's `service.ts`.
  */
-function collectTasks(deps: { config: Config; db: Database; log: Logger }): WorkerTask[] {
+function collectTasks(deps: {
+  config: Config;
+  db: Database;
+  log: Logger;
+  llmLimits: LlmLimits;
+}): WorkerTask[] {
+  const { llmLimits, ...base } = deps;
   // ONE documents service for the whole process: auth needs its file store, and the queue its tasks.
-  // No `analyseDocument` is given until Segment 3: a document becomes ready with its text and its
-  // passages, and without concepts (Q52).
-  const documents = createDocumentsService(deps);
+  // The analysis needs the documents service (it reads the structure) and the documents service
+  // needs the analysis (the queue calls it): the function is handed over after both exist.
+  const llm = createLlmService({
+    db: deps.db,
+    client: createLlmClient(deps.config),
+    limits: llmLimits,
+    clock: systemClock,
+    log: deps.log,
+    promptVersion: EXTRACT_CONCEPTS_PROMPT_VERSION,
+  });
+  const wiring: { analyse?: ReturnType<typeof createAnalysisService>['analyseDocument'] } = {};
+  const documents = createDocumentsService({
+    ...base,
+    analyseDocument: (input, signal, clock) => wiring.analyse!(input, signal, clock),
+  });
+  wiring.analyse = createAnalysisService({
+    db: deps.db,
+    log: deps.log,
+    llm,
+    documents,
+    batchMaxChars: deps.config.llm.batchMaxChars,
+  }).analyseDocument;
   const auth = createAuthService({
-    ...deps,
-    sendPasswordResetEmail: createPasswordResetSender(deps),
+    ...base,
+    sendPasswordResetEmail: createPasswordResetSender(base),
     userFiles: documents.userFiles,
   });
   return [
@@ -37,14 +71,12 @@ async function main(): Promise<void> {
   loadEnvFile();
   const config = loadConfig();
   assertPollInterval(config.worker.pollIntervalMs); // before anything is opened
+  const llmLimits = llmLimitsFromConfig(config); // a real provider without its limits does not start
   const log = pino({ level: config.logLevel, base: { service: 'recap-worker' } });
   const db = createDatabase({ url: config.database.url, poolMax: config.database.poolMax });
   await db.pool.query('SELECT 1');
 
-  log.warn(
-    'document analysis: no concept extraction yet (Segment 3); documents become ready with their text and passages, without concepts',
-  );
-  const worker = startWorker(collectTasks({ config, db, log }), log);
+  const worker = startWorker(collectTasks({ config, db, log, llmLimits }), log);
 
   const shutdown = async (signal: string) => {
     log.info({ signal }, 'shutting down');

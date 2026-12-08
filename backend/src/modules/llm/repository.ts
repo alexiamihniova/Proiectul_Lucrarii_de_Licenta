@@ -122,6 +122,26 @@ export function createLlmRepository(db: Database) {
         .where(eq(llmCalls.id, callId));
     },
 
+    /** Did a call of this operation on this document succeed with this version of the prompt? */
+    async hasSuccessfulCall(where: {
+      documentId: number;
+      operation: LlmOperation;
+      promptVersion: string;
+    }): Promise<boolean> {
+      const [row] = await orm
+        .select({ total: count() })
+        .from(llmCalls)
+        .where(
+          and(
+            eq(llmCalls.documentId, where.documentId),
+            eq(llmCalls.operation, where.operation),
+            eq(llmCalls.status, 'success'),
+            eq(llmCalls.promptVersion, where.promptVersion),
+          ),
+        );
+      return (row?.total ?? 0) > 0;
+    },
+
     /**
      * RF23: how many items of the reply were received and how many survived verification. Goes on
      * the latest successful call of the document and operation that has no counters yet (the

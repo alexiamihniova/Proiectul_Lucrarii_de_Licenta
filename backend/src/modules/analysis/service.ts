@@ -16,7 +16,10 @@ import type { FastifyBaseLogger } from 'fastify';
 import { AppError } from '../../core/errors.js';
 import type { Database } from '../../db/client.js';
 import type { AnalyseDocument, DocumentsService } from '../documents/service.js';
-import type { LlmService } from '../llm/service.js';
+import { EXTRACT_CONCEPTS_PROMPT_VERSION } from '../llm/service.js';
+import type { ExtractConceptsOutput, LlmService } from '../llm/service.js';
+import { createAnalysisRepository } from './repository.js';
+import { selectConcepts } from './concepts.js';
 
 export * from './concepts.js';
 export * from './classic.js';
@@ -25,7 +28,7 @@ export * from './verify.js';
 export { normalizeForMatch } from './normalize.js';
 
 /** Version of the prompts of extraction; written in every `llm_calls` row (docs/design/llm.md §4, §10). */
-export const PROMPT_VERSION = 'extract-v1';
+export const PROMPT_VERSION = EXTRACT_CONCEPTS_PROMPT_VERSION;
 
 export interface AnalysisServiceDeps {
   db: Database;
@@ -56,7 +59,106 @@ export interface AnalysisService {
   analyseDocumentClassic(input: { documentId: number }): Promise<{ created: number }>;
 }
 
-export function createAnalysisService(_deps: AnalysisServiceDeps): AnalysisService {
-  // STUB (Segment 3A): implemented by 3B.
-  throw new AppError('NOT_IMPLEMENTED');
+export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisService {
+  const repository = createAnalysisRepository(deps.db);
+  const promptVersion = deps.promptVersion ?? PROMPT_VERSION;
+
+  /** Whole passages in reading order, in batches of at most `maxChars` characters of text. */
+  function toBatches<T extends { text: string }>(passages: T[], maxChars: number): T[][] {
+    const batches: T[][] = [];
+    let current: T[] = [];
+    let size = 0;
+    for (const passage of passages) {
+      if (current.length > 0 && size + passage.text.length > maxChars) {
+        batches.push(current);
+        current = [];
+        size = 0;
+      }
+      current.push(passage);
+      size += passage.text.length; // a passage longer than the limit travels alone
+    }
+    if (current.length > 0) batches.push(current);
+    return batches;
+  }
+
+  const analyseDocument: AnalyseDocument = async (input, signal, clock) => {
+    if (signal.aborted) throw signal.reason;
+    const owner = await deps.documents.getDocumentForAnalysis(input.documentId);
+    if (!owner) throw new AppError('NOT_FOUND');
+    const structure = await deps.documents.getStructureForAnalysis(input.documentId);
+    if (!structure) throw new AppError('DOCUMENT_NOT_READY');
+    const documentPassages = structure.passages;
+    const realIds = new Set(documentPassages.map((p) => p.id));
+
+    // The cache of the extraction: the same prompt already worked on this document and left
+    // concepts; the model is not called again (a document with no concepts is tried again).
+    const alreadyDone =
+      (await deps.llm.hasExtracted(input.documentId, promptVersion)) &&
+      (await repository.countLinkedPassages([...realIds])) > 0;
+    if (alreadyDone) return;
+
+    // One request per batch. The model sees LOCAL ids (1…n in each batch) and never a real one;
+    // the reply is translated back here, and an id it invented has no translation.
+    const replies: ExtractConceptsOutput[] = [];
+    for (const batch of toBatches(documentPassages, deps.batchMaxChars)) {
+      const realOf = new Map(batch.map((passage, index) => [index + 1, passage.id]));
+      const context = { userId: owner.userId, documentId: input.documentId, signal, work: clock };
+      const reply = await deps.llm.extractConcepts(context, {
+        passages: batch.map((passage, index) => ({
+          id: index + 1,
+          page: passage.page,
+          text: passage.text,
+        })),
+      });
+      // RF23: what the model gave and what survives the check of its passages (RB1)
+      const counted = selectConcepts({
+        replies: [reply],
+        documentPassageIds: new Set(realOf.keys()),
+        existingConcepts: [],
+      });
+      await deps.llm.recordItems(
+        { documentId: input.documentId },
+        { received: counted.received, accepted: counted.accepted },
+      );
+      replies.push({
+        concepts: reply.concepts.map((concept) => ({
+          ...concept,
+          passage_ids: concept.passage_ids.flatMap((id) => {
+            const real = realOf.get(id);
+            return real === undefined ? [] : [real];
+          }),
+        })),
+      } as ExtractConceptsOutput);
+    }
+
+    const selection = selectConcepts({
+      replies: replies.map((reply) => ({
+        concepts: reply.concepts.filter((concept) => concept.passage_ids.length > 0),
+      })),
+      documentPassageIds: realIds,
+      existingConcepts: await repository.conceptsOfSubject(owner.subjectId),
+    });
+    if (signal.aborted) throw signal.reason;
+    await repository.saveExtraction({
+      subjectId: owner.subjectId,
+      create: selection.create.map((concept) => ({ ...concept, origin: 'model' as const })),
+      link: selection.link,
+    });
+    deps.log.info(
+      {
+        document_id: input.documentId,
+        created: selection.create.length,
+        linked: selection.link.length,
+      },
+      'concepts extracted',
+    );
+  };
+
+  return {
+    analyseDocument,
+    // STUB (Segment 3A): implemented by the classic-method step of 3B.
+    analyseDocumentClassic: () => {
+      throw new AppError('NOT_IMPLEMENTED');
+    },
+  };
 }

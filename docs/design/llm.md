@@ -55,6 +55,14 @@ o analiză cu două argumente trec neschimbate). `WorkClock` are `pause()` și `
 4. `worker.ts` și `app.ts` dau lui `createDocumentsService` funcția reală `analyseDocument`;
    cele două avertismente „nu există extragere de concepte” din jurnalul de pornire dispar.
 
+**Cum s-a făcut în 3B.** `processClaimed` folosește `createWorkTimer` (`documents/work-timer.ts`): un cronometru care se oprește
+la `pause()` și continuă cu timpul rămas la `resume()`; ceasul este trecut analizei ca al treilea parametru. `failStuckDocuments`
+consideră „blocat” un document după `DOCUMENT_PROCESSING_TIMEOUT_SECONDS + LLM_RATE_WAIT_MAX_SECONDS + 15 s`,
+**dar numai cu un furnizor real**: cu `LLM_PROVIDER=fake` nu există așteptări reale în limitator, iar testele 2C
+(care pun `processing_started_at` cu 61 s în urmă) cer pragul de 60 s. Loturile au ids locale 1…n în fiecare lot,
+iar răspunsul se traduce înapoi în ids reale; un id inventat nu are traducere și conceptul lui este respins (K3).
+Extragerea se salvează într-o singură tranzacție, după toate loturile.
+
 **Timpii (Q53, Q56).** Cele 60 s numără: citirea fișierului, extragerea, structurarea, apelurile către
 model (inclusiv backoff-ul de după 429, care este timp de lucru al unei cereri deja trimise) și salvarea.
 Nu numără așteptarea unui jeton în limitator. Așteptarea are plafon `LLM_RATE_WAIT_MAX_SECONDS` (300);
