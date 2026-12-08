@@ -179,9 +179,10 @@ describe('the worker process receives SIGTERM while a document waits for the lim
     await truncateAll(ctx.pool);
     user = await registerStudent(ctx.app);
   });
-  afterEach(() => {
+  function stopChildren() {
     for (const child of children.splice(0)) if (child.exitCode === null) child.kill('SIGKILL');
-  });
+  }
+  afterEach(stopChildren);
   afterAll(() => ctx.close());
 
   function startWorker(rpm: string): { child: ChildProcess; exited: Promise<number | null> } {
@@ -209,27 +210,40 @@ describe('the worker process receives SIGTERM while a document waits for the lim
   }
 
   it('hands the document back to the queue, exits cleanly, and the next worker finishes it', async () => {
-    const subjectId = await createSubject(ctx.app, user);
-    const id = await upload(ctx.app, user, subjectId);
-    const status = async () => (await documentRow(ctx.pool, id))?.status;
-    const calls = async () =>
-      Number((await ctx.pool.query('SELECT count(*) AS n FROM llm_calls')).rows[0].n);
+    try {
+      const subjectId = await createSubject(ctx.app, user);
+      const id = await upload(ctx.app, user, subjectId);
+      const status = async () => (await documentRow(ctx.pool, id))?.status;
+      const calls = async () =>
+        Number((await ctx.pool.query('SELECT count(*) AS n FROM llm_calls')).rows[0].n);
 
-    // one request per minute: the second batch would wait about a minute
-    const first = startWorker('1');
-    await until(async () => (await calls()) >= 1, 60_000, 'the first request of the first worker');
-    first.child.kill('SIGTERM');
-    const code = await Promise.race([
-      first.exited,
-      new Promise<'late'>((late) => setTimeout(() => late('late'), 30_000)),
-    ]);
-    expect(code).toBe(0); // it stopped by itself, well before the wait of a minute was over
+      // one request per minute: the second batch would wait about a minute
+      const first = startWorker('1');
+      await until(
+        async () => (await calls()) >= 1,
+        60_000,
+        'the first request of the first worker',
+      );
+      first.child.kill('SIGTERM');
+      const code = await Promise.race([
+        first.exited,
+        new Promise<'late'>((late) => setTimeout(() => late('late'), 30_000)),
+      ]);
+      expect(code).toBe(0); // it stopped by itself, well before the wait of a minute was over
 
-    expect(await status()).toBe('queued');
-    expect((await documentRow(ctx.pool, id))?.processing_started_at).toBeNull();
-    expect(await calls()).toBe(1);
+      expect(await status()).toBe('queued');
+      expect((await documentRow(ctx.pool, id))?.processing_started_at).toBeNull();
+      expect(await calls()).toBe(1);
 
-    startWorker('600');
-    await until(async () => (await status()) === 'ready', 60_000, 'the second worker finishes it');
+      startWorker('600');
+      await until(
+        async () => (await status()) === 'ready',
+        60_000,
+        'the second worker finishes it',
+      );
+    } finally {
+      // whatever happened above, no worker of this test outlives it
+      stopChildren();
+    }
   }, 150_000);
 });
