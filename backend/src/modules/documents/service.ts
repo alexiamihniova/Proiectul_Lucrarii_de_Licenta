@@ -1,3 +1,4 @@
+import { stuckAfterSeconds } from './stuck.js';
 import { createWorkTimer } from './work-timer.js';
 import type { UserActor } from '../../core/actor.js';
 import type { DocumentFormat, DocumentStatus } from '../../core/domain.js';
@@ -75,9 +76,6 @@ const COMPLEXITY_MESSAGE =
 
 /** A user event on a document: the next status is decided by the state machine, not here. */
 type UserEvent = Extract<DocumentEvent, 'reprocess_requested' | 'renamed' | 'deleted'>;
-
-/** Margin added to the longest rate-limiter wait before a processing document counts as stuck. */
-const STUCK_MARGIN_SECONDS = 15;
 
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
   const { config, db, log } = deps;
@@ -507,14 +505,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
     async failStuckDocuments() {
       const failed = nextDocumentStatus('processing', 'processing_failed');
       if (failed === null) return 0;
-      // A document may legitimately wait for the rate limiter, which the work timer does not count
-      // (llm.md §1): it is "stuck" only after the limit, the longest wait and a margin. With the
-      // fake provider there is no such wait, so the limit alone applies.
-      const waitSeconds =
-        config.llm.provider === 'fake' ? 0 : config.llm.rateWaitMaxSeconds + STUCK_MARGIN_SECONDS;
-      const cutoff = new Date(
-        now().getTime() - (config.documents.processingTimeoutSeconds + waitSeconds) * 1000,
-      );
+      const cutoff = new Date(now().getTime() - stuckAfterSeconds(config) * 1000);
       return repository.failProcessingStartedBefore(cutoff, failed, 'DOCUMENT_PROCESSING_TIMEOUT');
     },
 
