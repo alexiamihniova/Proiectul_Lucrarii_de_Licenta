@@ -47,14 +47,6 @@ Run from the repository root. `make help` lists everything.
 
 Before you say a task is done: `make lint && make test && make check-generated` must pass.
 
-**Temporary, until Segment 3B is done.** The LLM core specification in `backend/tests/llm/` and
-`backend/tests/llm-eval/` fails with `NOT_IMPLEMENTED` against the stubs, so it is excluded from
-`make test` and runs with `make test-llm` (CI job `llm-spec`, non-blocking). **Segment 3B must remove
-the exclusion**: delete `backend/vitest.llm.config.ts`, the `test:llm` script, the `test-llm` make
-target, the `exclude` entries in `backend/vitest.config.ts` and the `llm-spec` job in
-`.github/workflows/ci.yml`, then delete this paragraph. When 3B is finished, `make test` includes
-the LLM tests and passes.
-
 Backend tests need a PostgreSQL database at `TEST_DATABASE_URL`; they drop and recreate every
 table in it. Without Docker, use a local PostgreSQL (`make db-create`); the Compose stack is
 verified by the `compose` job in CI.

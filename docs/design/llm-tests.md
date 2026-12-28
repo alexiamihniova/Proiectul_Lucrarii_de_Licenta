@@ -2,7 +2,7 @@
 
 Contractul pentru Segmentul 3B. Testele sunt în `backend/tests/llm/` și `backend/tests/llm-eval/`; rulează cu
 `FakeLLMClient`, un ceas controlat și PostgreSQL real. **Nicio rulare a lor nu apelează furnizorul real.**
-Design: [`llm.md`](llm.md). La predarea 3A testele sunt excluse din `make test` (`make test-llm`, jobul CI `llm-spec`, neblocant) și pică **numai** cu `NOT_IMPLEMENTED` (stub-uri), cu excepția a
+Design: [`llm.md`](llm.md). La predarea 3A testele erau excluse din `make test` (`make test-llm`, jobul CI `llm-spec`, neblocant); excluderea a fost ștearsă în 3B și testele rulează în `make test` și în jobul `backend`. La predarea 3A pică **numai** cu `NOT_IMPLEMENTED` (stub-uri), cu excepția a
 trei categorii care nu depind de stub-uri: testele existente ale `FakeLLMClient` (`tests/llm-fake.test.ts`),
 cele două verificări ale formei tabelului 4.2 și testul care arată că schema ieșirii refuză JSON invalid.
 
