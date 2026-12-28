@@ -1,5 +1,7 @@
 import { afterAll } from 'vitest';
 import { createTestPool, truncateAll } from './db.js';
+import { testDatabaseUrl } from './env.js';
+import { assertDisposableDatabase } from './test-database-guard.js';
 
 /**
  * Registered for every test file (vitest.config.ts, `setupFiles`): the files share one database,
@@ -9,6 +11,7 @@ import { createTestPool, truncateAll } from './db.js';
  * migration test) leaves nothing to empty: that is not an error.
  */
 afterAll(async () => {
+  assertDisposableDatabase(testDatabaseUrl()); // outside the try: a wrong database must be loud
   const pool = createTestPool();
   try {
     await truncateAll(pool);
