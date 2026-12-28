@@ -147,7 +147,13 @@ export async function countSubjectConcepts(
     .from(concepts)
     .innerJoin(subjects, eq(subjects.id, concepts.subjectId))
     .leftJoin(reviews, and(eq(reviews.conceptId, concepts.id), eq(reviews.userId, actor.userId)))
-    .where(and(eq(subjects.userId, actor.userId), inArray(concepts.subjectId, subjectIds)))
+    .where(
+      and(
+        eq(subjects.userId, actor.userId),
+        inArray(concepts.subjectId, subjectIds),
+        eq(concepts.active, true), // Q57: an inactive concept is not counted
+      ),
+    )
     .groupBy(concepts.subjectId);
   for (const row of rows) {
     counts.set(row.subjectId, { concepts: row.concepts, dueConcepts: row.dueConcepts });

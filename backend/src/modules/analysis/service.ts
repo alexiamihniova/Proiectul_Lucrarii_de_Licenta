@@ -13,6 +13,7 @@
  * `listConceptsForDocument` (content, mastery).
  */
 import type { FastifyBaseLogger } from 'fastify';
+import type { WorkerTask } from '../../core/worker.js';
 import { AppError } from '../../core/errors.js';
 import type { Database } from '../../db/client.js';
 import type { AnalyseDocument, DocumentsService } from '../documents/service.js';
@@ -59,6 +60,19 @@ export interface AnalysisService {
    * Same C4 rule as the model path. Returns the number of concepts created.
    */
   analyseDocumentClassic(input: { documentId: number }): Promise<{ created: number }>;
+  /** Q57: makes inactive the concepts that have no passage left. Returns how many. */
+  deactivateConceptsWithoutPassages(): Promise<number>;
+}
+
+/** Background tasks of the module, registered in `src/worker.ts`. */
+export function analysisWorkerTasks(service: AnalysisService): WorkerTask[] {
+  return [
+    {
+      name: 'analysis:deactivate-orphan-concepts',
+      intervalMs: 10 * 60_000,
+      run: async () => void (await service.deactivateConceptsWithoutPassages()),
+    },
+  ];
 }
 
 export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisService {
@@ -236,5 +250,6 @@ export function createAnalysisService(deps: AnalysisServiceDeps): AnalysisServic
   return {
     analyseDocument,
     analyseDocumentClassic: (input) => runClassic(input.documentId),
+    deactivateConceptsWithoutPassages: () => repository.deactivateWithoutPassages(),
   };
 }

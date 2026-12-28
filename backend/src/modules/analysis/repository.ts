@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, notExists, sql } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
 import { conceptPassages, concepts } from '../../db/schema/index.js';
 
@@ -22,6 +22,31 @@ export function createAnalysisRepository(db: Database) {
         .select({ id: concepts.id, name: concepts.name })
         .from(concepts)
         .where(eq(concepts.subjectId, subjectId));
+    },
+
+    /**
+     * Q57: a concept that has no passage left (its document was purged) is made inactive, not
+     * deleted: the progress of the student stays. A concept added by hand is left alone (its rules
+     * are those of the concept routes, Segment 3C). Returns how many were made inactive.
+     */
+    async deactivateWithoutPassages(): Promise<number> {
+      const changed = await orm
+        .update(concepts)
+        .set({ active: false })
+        .where(
+          and(
+            eq(concepts.active, true),
+            ne(concepts.origin, 'manual'),
+            notExists(
+              orm
+                .select({ one: sql`1` })
+                .from(conceptPassages)
+                .where(eq(conceptPassages.conceptId, concepts.id)),
+            ),
+          ),
+        )
+        .returning({ id: concepts.id });
+      return changed.length;
     },
 
     /** How many of these passages have at least one concept (the extraction cache, llm.md §4). */

@@ -8,7 +8,7 @@ import { createDatabase } from './db/client.js';
 import type { Database } from './db/client.js';
 import { authWorkerTasks, createAuthService } from './modules/auth/service.js';
 import { createDocumentsService, documentsWorkerTasks } from './modules/documents/service.js';
-import { createAnalysisService } from './modules/analysis/service.js';
+import { analysisWorkerTasks, createAnalysisService } from './modules/analysis/service.js';
 import {
   EXTRACT_CONCEPTS_PROMPT_VERSION,
   createLlmClient,
@@ -47,13 +47,14 @@ function collectTasks(deps: {
     ...base,
     analyseDocument: (input, signal, clock) => wiring.analyse!(input, signal, clock),
   });
-  wiring.analyse = createAnalysisService({
+  const analysis = createAnalysisService({
     db: deps.db,
     log: deps.log,
     llm,
     documents,
     batchMaxChars: deps.config.llm.batchMaxChars,
-  }).analyseDocument;
+  });
+  wiring.analyse = analysis.analyseDocument;
   const auth = createAuthService({
     ...base,
     sendPasswordResetEmail: createPasswordResetSender(base),
@@ -62,6 +63,7 @@ function collectTasks(deps: {
   return [
     ...authWorkerTasks(auth),
     ...documentsWorkerTasks(documents, { pollIntervalMs: deps.config.worker.pollIntervalMs }),
+    ...analysisWorkerTasks(analysis),
     // Segment 7:   ...adminWorkerTasks(deps)
     // Segment 8:   ...remindersWorkerTasks(deps)
   ];
