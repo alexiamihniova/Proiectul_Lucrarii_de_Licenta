@@ -107,6 +107,158 @@ describe('concepts left without passages (Q57)', () => {
     expect((await env.pool.query('SELECT 1 FROM concepts')).rowCount).toBe(1); // no duplicate
   });
 
+  const progressOf = async (concept: number) =>
+    (
+      await env.pool.query('SELECT mastery, status FROM concept_progress WHERE concept_id = $1', [
+        concept,
+      ])
+    ).rows;
+  const addProgress = (userId: number, concept: number) =>
+    env.pool.query(
+      `INSERT INTO concept_progress (user_id, concept_id, mastery, status) VALUES ($1, $2, 70, 'in_progress')`,
+      [userId, concept],
+    );
+
+  describe('an inactive concept comes back (question 1)', () => {
+    it('a NEW document of the subject that mentions it makes it active again, with its progress', async () => {
+      const first = await seedDocument(env.pool, DATABASE_COURSE);
+      const concept = await factories(env.pool).concept(first.subjectId, {
+        name: 'Cheie primară',
+      });
+      await addProgress(first.userId, concept);
+      await env.pool.query('UPDATE concepts SET active = false WHERE id = $1', [concept]);
+      const second = await seedDocument(env.pool, DATABASE_COURSE, {
+        userId: first.userId,
+        subjectId: first.subjectId,
+      });
+      env.fake.enqueue('extract_concepts', {
+        output: { concepts: [{ name: 'Cheie primară', definition: 'x', passage_ids: [1] }] },
+      });
+      await service().analyseDocument(
+        { documentId: second.documentId },
+        new AbortController().signal,
+      );
+
+      expect(await activeOf(concept)).toBe(true);
+      expect((await env.pool.query('SELECT 1 FROM concepts')).rowCount).toBe(1);
+      expect(await progressOf(concept)).toEqual([{ mastery: 70, status: 'in_progress' }]);
+    });
+
+    it('a REPROCESSING that gives the document new passages does the same, past the extraction cache', async () => {
+      const doc = await seedDocument(env.pool, DATABASE_COURSE);
+      env.fake.enqueue('extract_concepts', {
+        output: { concepts: [{ name: 'Cheie primară', definition: 'x', passage_ids: [1] }] },
+      });
+      await service().analyseDocument({ documentId: doc.documentId }, new AbortController().signal);
+      const { rows } = await env.pool.query('SELECT id FROM concepts');
+      const concept = rows[0].id as number;
+      await addProgress(doc.userId, concept);
+
+      // the reprocessing builds the structure again: the old passages (and their links) are gone
+      await env.pool.query('DELETE FROM passages WHERE document_id = $1', [doc.documentId]);
+      const text = DATABASE_COURSE[0]!.join(' ');
+      const f = factories(env.pool);
+      const passageId = await f.passage(doc.documentId, {
+        position: 0,
+        page: 1,
+        start_offset: 0,
+        end_offset: text.length,
+        text,
+      });
+      await f.sentence(doc.documentId, passageId, {
+        position: 0,
+        paragraph: 0,
+        page: 1,
+        start_offset: 0,
+        end_offset: text.length,
+        text,
+      });
+      expect(await service().deactivateConceptsWithoutPassages()).toBe(1);
+      expect(await activeOf(concept)).toBe(false);
+      expect(await progressOf(concept)).toHaveLength(1); // the history stays while it is inactive
+
+      env.fake.enqueue('extract_concepts', {
+        output: { concepts: [{ name: 'Cheie primară', definition: 'x', passage_ids: [1] }] },
+      });
+      await service().analyseDocument({ documentId: doc.documentId }, new AbortController().signal);
+
+      expect(await activeOf(concept)).toBe(true);
+      expect((await env.pool.query('SELECT 1 FROM concepts')).rowCount).toBe(1);
+      expect(await progressOf(concept)).toEqual([{ mastery: 70, status: 'in_progress' }]);
+    });
+  });
+
+  describe('the task and an analysis at the same time (questions 2 and 3)', () => {
+    it('does not inactivate a concept created by an analysis that has not committed yet', async () => {
+      const doc = await seedDocument(env.pool, DATABASE_COURSE);
+      const tx = await env.pool.connect();
+      try {
+        await tx.query('BEGIN');
+        const { rows } = await tx.query(
+          `INSERT INTO concepts (subject_id, name, definition, origin) VALUES ($1, 'Nou', 'x', 'model') RETURNING id`,
+          [doc.subjectId],
+        );
+        // the concept is not visible yet, the links are not written yet
+        expect(await service().deactivateConceptsWithoutPassages()).toBe(0);
+        await tx.query('INSERT INTO concept_passages (concept_id, passage_id) VALUES ($1, $2)', [
+          rows[0].id,
+          doc.passages[0]!.id,
+        ]);
+        await tx.query('COMMIT');
+        expect(await activeOf(rows[0].id)).toBe(true);
+        expect(await service().deactivateConceptsWithoutPassages()).toBe(0);
+        expect(await activeOf(rows[0].id)).toBe(true);
+      } finally {
+        await tx.query('ROLLBACK').catch(() => undefined);
+        tx.release();
+      }
+    });
+
+    it('does not inactivate a concept that an analysis links at that very moment', async () => {
+      const doc = await seedDocument(env.pool, DATABASE_COURSE);
+      // an active concept with no passage (its old document was purged, the task has not run yet)
+      const concept = await factories(env.pool).concept(doc.subjectId, { name: 'Vechi' });
+      const tx = await env.pool.connect();
+      try {
+        await tx.query('BEGIN');
+        // what `saveExtraction` does for an existing concept
+        await tx.query('INSERT INTO concept_passages (concept_id, passage_id) VALUES ($1, $2)', [
+          concept,
+          doc.passages[0]!.id,
+        ]);
+        await tx.query('UPDATE concepts SET active = true WHERE id = $1', [concept]);
+        // the row is held by the analysis: the task skips it and does not wait for it
+        expect(await service().deactivateConceptsWithoutPassages()).toBe(0);
+        await tx.query('COMMIT');
+      } finally {
+        await tx.query('ROLLBACK').catch(() => undefined); // never hand a client back in a transaction
+        tx.release();
+      }
+      expect(await activeOf(concept)).toBe(true);
+    });
+
+    it('is idempotent and safe with several instances at the same time', async () => {
+      const doc = await seedDocument(env.pool, DATABASE_COURSE);
+      const f = factories(env.pool);
+      for (let i = 0; i < 6; i += 1) await f.concept(doc.subjectId, { name: `Orfan ${i}` });
+      const kept = await f.concept(doc.subjectId, { name: 'Legat' });
+      await link(kept, doc.passages[0]!.id);
+
+      // an instance skips the rows another one is working on: one round may leave some for the
+      // next, but no concept is inactivated twice and none is lost
+      const concurrent = await Promise.all(
+        Array.from({ length: 5 }, () => service().deactivateConceptsWithoutPassages()),
+      );
+      let total = concurrent.reduce((a, b) => a + b, 0);
+      expect(total).toBeLessThanOrEqual(6);
+      total += await service().deactivateConceptsWithoutPassages();
+      expect(total).toBe(6);
+      expect(await service().deactivateConceptsWithoutPassages()).toBe(0);
+      expect(await activeOf(kept)).toBe(true);
+      expect((await env.pool.query('SELECT 1 FROM concepts WHERE active')).rowCount).toBe(1);
+    });
+  });
+
   it('is a task of the worker', () => {
     const tasks = analysisWorkerTasks(service());
     expect(tasks.map((t) => t.name)).toEqual(['analysis:deactivate-orphan-concepts']);

@@ -28,11 +28,18 @@ export function createAnalysisRepository(db: Database) {
      * Q57: a concept that has no passage left (its document was purged) is made inactive, not
      * deleted: the progress of the student stays. A concept added by hand is left alone (its rules
      * are those of the concept routes, Segment 3C). Returns how many were made inactive.
+     *
+     * Safe with an analysis running at the same time and with several instances: one statement,
+     * and a row that another transaction holds (an analysis that is linking a passage to it) is
+     * SKIPPED, not waited for. Without that, the task would not see the uncommitted link, would
+     * wait for the lock, and would inactivate a concept that has a passage a moment later. A
+     * concept created by an analysis that has not committed is not visible at all. What is skipped
+     * is looked at again by the next run.
      */
     async deactivateWithoutPassages(): Promise<number> {
-      const changed = await orm
-        .update(concepts)
-        .set({ active: false })
+      const candidates = orm
+        .select({ id: concepts.id })
+        .from(concepts)
         .where(
           and(
             eq(concepts.active, true),
@@ -45,6 +52,11 @@ export function createAnalysisRepository(db: Database) {
             ),
           ),
         )
+        .for('update', { skipLocked: true });
+      const changed = await orm
+        .update(concepts)
+        .set({ active: false })
+        .where(inArray(concepts.id, candidates))
         .returning({ id: concepts.id });
       return changed.length;
     },

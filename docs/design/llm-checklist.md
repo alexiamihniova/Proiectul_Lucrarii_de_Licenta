@@ -80,7 +80,7 @@ Referințe: [`llm.md`](llm.md), ADR-0009, ADR-0012, Q44, Q47, Q51–Q62. Pentru 
 - [x] `LLM_QUOTA_EXHAUSTED` și `NO_CONCEPTS_EXTRACTED` sunt în catalogul de erori și în `openapi.json`. *(testat: `api-contract.test.ts`)*
 - [x] Variabilele noi sunt în `core/config.ts` și `.env.example` împreună (regula 13); lista din `llm.md` §13. *(testat: `config-llm.test.ts`)*
 - [x] Nicio dependență nouă: `GeminiClient` folosește `fetch`, nu un SDK. *(`git diff` pe `package.json` de la 3A: nicio dependență adăugată)*
-- [x] Concept rămas fără pasaje → inactiv, nu șters; nu se numără; redevine activ la o nouă legare (Q57). *(testat: `orphan-concepts.test.ts`)*
+- [x] Concept rămas fără pasaje → inactiv, nu șters; nu se numără; redevine activ la o nouă legare (Q57). *(testat: `orphan-concepts.test.ts`: revenire prin document nou și prin reprocesare, progres păstrat, analiză în curs, cursă cu analiza, instanțe multiple)*
 - [ ] SRS 3.1.3 / Tabelul 3.3 și Dosar C3 actualizate în teză (`llm.md` §12), plus mesajul nou al lui `NO_CONCEPTS_EXTRACTED`. *Segmentul D (documentele tezei).*
 
 ## H. Verificarea cu contul real (la cererea autoarei)

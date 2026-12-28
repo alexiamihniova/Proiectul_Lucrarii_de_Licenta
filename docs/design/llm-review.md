@@ -63,6 +63,24 @@ Cele cu ceas controlat nu apar aici. Rămân cu timp real:
 - `gemini-client.test.ts`: un test de timeout cu 30 ms reale;
 - din 2B/2C, cele din Q60: `pdf-page-counter` (10 s), `pdf-page-limit`, `worker-integration` (timeout și worker mort), `processing`.
 
+### Sarcina pentru conceptele fără pasaje (Q57): revenire, analiză în curs, instanțe multiple
+
+Test: `backend/tests/llm/orphan-concepts.test.ts`.
+
+- **Revenirea.** Un concept inactiv redevine activ, cu același `id`, când o analiză îi leagă din nou un pasaj. Sunt testate
+  ambele căi: un document NOU al materiei care îl menționează și o REPROCESARE care dă documentului pasaje noi (trece de
+  cache-ul extragerii, pentru că pasajele noi nu au concepte legate). Progresul (`concept_progress`) rămâne neschimbat în
+  ambele cazuri și cât timp conceptul e inactiv: sarcina nu șterge, doar schimbă `active`.
+- **Analiză în curs.** `saveExtraction` creează conceptul și legăturile într-o singură tranzacție, deci sarcina nu vede
+  conceptul înainte de comitere și nu îl poate inactiva (test cu tranzacție deschisă).
+- **O cursă găsită și reparată (3B).** Un concept existent, activ și fără pasaje, căruia o analiză îi leagă un pasaj chiar în
+  clipa rulării sarcinii: sarcina nu vede legătura necomisă, iar PostgreSQL, după așteptarea lacătului, reverifică doar
+  condiția rândului, nu și `NOT EXISTS`. Rezultatul era un concept inactiv cu pasaj. Acum candidații se aleg cu
+  `FOR UPDATE SKIP LOCKED`: un rând ținut de altă tranzacție se sare, nu se așteaptă. Testul eșua înainte de reparație.
+- **Idempotență și instanțe multiple.** O singură instrucțiune `UPDATE`; o a doua rulare dă 0. Mai multe instanțe în același
+  timp își sar rândurile una alteia: într-o rundă pot rămâne concepte pentru runda următoare (la 10 minute), dar niciunul nu
+  e inactivat de două ori și niciunul nu se pierde (testat cu 5 instanțe simultane). Nu e nevoie de lacăt consultativ.
+
 ## 5. Ce garantează și ce nu garantează verificarea surselor
 
 Se garantează că pasajul indicat există și aparține documentului și că citatul, după normalizare, se găsește în el. **Nu** se garantează că afirmația este
