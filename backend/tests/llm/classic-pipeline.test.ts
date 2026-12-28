@@ -30,7 +30,7 @@ const COURSE = Array.from(
 // only function words: nothing to extract, but long enough to be accepted at upload
 const NOTHING = Array.from(
   { length: 40 },
-  () => 'Și noi am fost la el și ea sau tu pe la noi cu el și ea ca și noi.',
+  () => 'Și noi am fost la el și ea sau tu pe la noi cu el și ea la fel ca și noi.',
 ).join(' ');
 
 describe('the classic method, from the route to the concepts', () => {

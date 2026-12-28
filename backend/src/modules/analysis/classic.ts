@@ -33,17 +33,34 @@ export interface ClassicMaterial {
   quote: string;
 }
 
-/** Romanian function words: never part of a term. Compared in lower case. */
+/**
+ * Romanian function words (articles, pronouns, prepositions, conjunctions, auxiliaries, adverbs of
+ * degree and frequency, fixed phrases such as "la fel"): never a term by themselves, and a name
+ * made only of them is rejected. Compared in lower case. The list can grow; it is the first
+ * thing to look at when a document gives a strange concept.
+ */
 const STOPWORDS = new Set(
-  `a abia acea aceasta această aceea acei aceia acel acela acele acelea acest acesta aceste acestea acești aceștia
-  acestei acestui acolo adică ai aici al ale alt alta altă alte altei altfel altor altul am an ar are as asa așa asemenea
-  asta asupra au avea până până cam cand când care carei căreia cărei cărui caror căror cat cât câte câți cate cati cei cel
-  cele cu cum da dacă daca dar de deci deja decât dintre din dupa după ea ei el ele era este esti ești fara fără fi fie fiecare
-  fii foarte fost iar ii îi il îl in în însă insa intre între la le li lor lui mai mult multe multi mulți ne nici nimeni niste
-  niște noi nu o or ori pana pe pentru peste poate pot prin sa să sau se si și sunt sub sunt te tot toate toți totul tu un
-  una unde unei unele uneori unor unui va vei voi vor vă ți ca ci că cat ar fi fiind au avut ale acelor acestor într
-  dintr unei unui nostru noastră noastre lor sale său sa săi se cum cât când`.split(/\s+/),
+  `a abia acea aceasta această aceea acei aceia acel acela acele acelea acelor acest acesta aceste acestea acestei
+  acestor acestui acești aceștia aceeași aceleași acolo acum adesea adică ai aici al ale alt alta altă alte altei altfel
+  altor altul am an apoi ar are as asa așa asemenea asta astfel asupra atât atunci au avea avem aveți avut așadar atât
+  atâta atâția către bine cam cand când care carei căreia cărei cărui caror căror cat cât câte câți cate cati câtă căci
+  ca ci că ceva cineva cu cum cumva da dacă daca dar de deasupra deci deja deoarece decât datorită din dintr dintre
+  dinspre doar după dupa ea ei el ele era erau este esti ești față fara fără fel felul fi fie fiecare fii fiind fiindcă
+  foarte fost fusese iar ii îi il îl in în însă insa înainte încă împotriva întotdeauna între intre într la le li lângă
+  lor lui mai mereu mult multe multi mulți ne nici nimeni nimic niste niște noi nostru noastră noastre nu o oare or ori
+  oricare orice oricine pana până pe per pentru peste poate pot potrivit prin printre privind putem puteți sa să sale
+  sau se si și spre sub sunt suntem sunteți său săi te tocmai tot toate toți totul totuși tu un una unde unei unele
+  uneori unor unui va vă vei veți voi vom vor vrea ți conform cadrul vederea deseori chiar iată
+  `
+    .trim()
+    .split(/\s+/),
 );
+
+/** A name that is made only of function words says nothing. */
+function onlyFunctionWords(name: string): boolean {
+  const words = [...name.matchAll(WORD)].map((m) => m[0].toLowerCase());
+  return words.length === 0 || words.every((word) => word.length < 3 || STOPWORDS.has(word));
+}
 
 const WORD = /\p{L}[\p{L}\p{N}-]*/gu;
 /** "X este …", "X reprezintă …", "X înseamnă …", "X se numește …", "X constă în …" */
@@ -82,6 +99,7 @@ function definedTerm(sentence: string): string | null {
   const words = term.split(/\s+/);
   if (words.length > 6) return null;
   if (STOPWORDS.has(words[words.length - 1]!.toLowerCase())) return null;
+  if (onlyFunctionWords(term)) return null;
   return term;
 }
 
@@ -149,7 +167,7 @@ export function classicExtractConcepts(
 ): ClassicConcept[] {
   const limit = Math.max(0, Math.min(options.limit ?? MAX_CONCEPTS, MAX_CONCEPTS));
   const ranked = candidatesOf(sentences)
-    .filter((c) => c.name.length >= 3 && c.name.length <= 80)
+    .filter((c) => c.name.length >= 3 && c.name.length <= 80 && !onlyFunctionWords(c.name))
     .sort((a, b) => b.score - a.score || a.inSentences[0]! - b.inSentences[0]!);
   const concepts: ClassicConcept[] = [];
   for (const candidate of ranked) {

@@ -807,6 +807,9 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 
 ### Q60. Teste cu timeout real care pică sub încărcare (2B, 2C)
 
+- **Stare (28.12.2026): nereprodusă (peste 15 rulări), în monitorizare.** Fără alte experimente; la o reapariție se notează
+  datele de mai jos.
+
 - **Constatare (01–04.12.2026), cauză neconfirmată.** Testele cu timeout real (`pdf-page-counter` 10 s,
   `DOCUMENT_PROCESSING_TIMEOUT`, worker mort) pică sub încărcare. Rulând suita completă (992 de teste, 43 de fișiere),
   fără alte rulări în paralel, a picat câte o rulare din trei pe fiecare dintre cele două commit-uri măsurate
