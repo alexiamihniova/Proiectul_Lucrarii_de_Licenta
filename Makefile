@@ -20,7 +20,7 @@ endif
 
 .DEFAULT_GOAL := help
 .PHONY: help install env up down logs ps dev dev-backend dev-worker dev-frontend db-create \
-        migrate migrate-down migrate-status seed admin verify-worker eval-llm test test-backend test-frontend test-llm lint format \
+        migrate migrate-down migrate-status seed admin verify-worker llm-probe eval-llm test test-backend test-frontend test-llm lint format \
         typecheck openapi check-generated
 
 help: ## Show this help
@@ -89,6 +89,9 @@ admin: .env ## Create an administrator account: make admin EMAIL=admin@example.c
 
 verify-worker: ## Check on the running stack (make up) that a TXT, a DOCX and a PDF go from queued to ready
 	$(COMPOSE) exec -T backend npx tsx tests/e2e/verify-worker.ts
+
+llm-probe: ## Check the REAL API shape with at most 2 requests (prints the plan; add YES=1 to send)
+	$(BACKEND) run llm:probe $(if $(YES),-- --yes,)
 
 eval-llm: ## Evaluate the REAL model on the trap documents (prints the number of calls first; add YES=1 to run)
 	$(BACKEND) run eval:llm $(if $(YES),-- --yes,)

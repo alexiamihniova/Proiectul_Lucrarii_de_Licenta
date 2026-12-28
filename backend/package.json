@@ -50,6 +50,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "admin:create": "tsx src/scripts/create-admin.ts",
     "eval:llm": "tsx tests/llm-eval/run-real.ts",
+    "llm:probe": "tsx src/scripts/llm-probe.ts",
     "openapi:export": "tsx src/scripts/export-openapi.ts",
     "db:migrate:status": "tsx src/db/migrate.ts status"
   }
