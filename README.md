@@ -5,15 +5,18 @@ licență, UTM). Studentul încarcă documente de curs (PDF, DOCX, TXT); un sing
 apelat doar de pe server, extrage concepte și generează materiale și teste cu sursă verificată;
 aplicația calculează stăpânirea pe concept și programează recapitularea cu SM-2.
 
-**Starea curentă: Segmentele 0 (fundația), 1 (conturi și acces) și 2 (materii, documente și coada
-de procesare din worker; Segmentele 2A–2C).** Există schema bazei de date,
+**Starea curentă: Segmentele 0 (fundația), 1 (conturi și acces), 2 (materii, documente și coada
+de procesare din worker; Segmentele 2A–2C) și 3 (nucleul LLM: proiectare, teste și implementare; 3A–3B).** Există schema bazei de date,
 contractele API pentru toate cazurile de utilizare, configurarea, interfața către modelul de
 limbaj, infrastructura de dezvoltare și conturile: înregistrare, autentificare, sesiune,
 resetarea parolei, preferințe, export și ștergerea contului, apoi materii, încărcarea documentelor
 (PDF, DOCX, TXT), extragerea textului în propoziții și pasaje, starea documentelor și fișierele.
-Un document încărcat trece singur din „În coadă” în „Gata” (workerul îl citește și îl împarte în
-propoziții și pasaje), dar **fără concepte**: extragerea lor este Segmentul 3. Celelalte rute cer o
-sesiune și răspund `501` până la implementare, în Segmentele 3–8.
+Un document încărcat trece singur din „În coadă” în „Gata” (workerul îl citește, îl împarte în
+propoziții și pasaje și extrage conceptele prin model, fiecare legat de pasaje verificate în document);
+dacă nu rămâne niciun concept verificat, documentul este „Eroare”, cu reprocesare posibilă. Când cota sau
+serviciul modelului nu sunt disponibile, reprocesarea poate cere metoda clasică, fără model
+(`POST /documents/{id}/reprocess` cu `method`). Rutele de gestiune a conceptelor (`/concepts`) sunt
+Segmentul 3C, iar celelalte rute cer o sesiune și răspund `501` până la implementare, în Segmentele 4–8.
 
 ## Documentație
 
@@ -28,6 +31,10 @@ sesiune și răspund `501` până la implementare, în Segmentele 3–8.
 | [docs/design/auth-checklist.md](docs/design/auth-checklist.md) | Lista de verificare pentru recenzia de securitate     |
 | [docs/design/documents.md](docs/design/documents.md)      | Proiectarea materiilor și documentelor (Segmentul 2)       |
 | [docs/design/documents-tests.md](docs/design/documents-tests.md) | Testele de documente, trasate la cerințe          |
+| [docs/design/llm.md](docs/design/llm.md)                  | Proiectarea nucleului LLM (Segmentul 3): cote, verificarea surselor, rezerva clasică, limite |
+| [docs/design/llm-tests.md](docs/design/llm-tests.md)      | Testele nucleului LLM, trasate la cerințe                  |
+| [docs/design/llm-checklist.md](docs/design/llm-checklist.md) | Lista de verificare a nucleului LLM, bifată în 3B         |
+| [docs/design/llm-review.md](docs/design/llm-review.md)    | Lista pentru recenzia nucleului LLM (decizii, abateri, riscuri) |
 | [docs/design/documents-checklist.md](docs/design/documents-checklist.md) | Lista de verificare pentru Segmentul 2   |
 | [docs/openapi.json](docs/openapi.json)                    | Contractul API (generat din cod)                           |
 | [CLAUDE.md](CLAUDE.md)                                    | Reguli și comenzi pentru sesiunile care continuă proiectul |
@@ -147,7 +154,17 @@ ajungă în interfață în 5 s).
 Toate valorile vin din variabile de mediu, descrise în [.env.example](.env.example). Serverul le
 validează la pornire și se oprește, cu lista problemelor, dacă lipsește una obligatorie:
 `DATABASE_URL`, `SESSION_SECRET` (cel puțin 32 de caractere), `SMTP_HOST`, `SMTP_FROM` și, când
-`LLM_PROVIDER` nu este `fake`, `LLM_API_KEY` și `LLM_MODEL`.
+`LLM_PROVIDER` nu este `fake`, `LLM_API_KEY` și `LLM_MODEL`. Serverul și worker-ul refuză să
+pornească cu un furnizor real fără limitele proiectului tău, `LLM_RPM` și `LLM_MODEL_RPD` (le citești
+în consola furnizorului; nu au valori implicite în cod). Celelalte variabile ale modelului (cota
+zilnică per utilizator, bugetul proiectului, plafonul de așteptare, reîncercările, dimensiunea unui lot)
+au valori implicite și sunt descrise în [.env.example](.env.example).
+
+**Verificarea API-ului real (manual, cu cheia ta):** `make llm-probe` arată planul și nu trimite nimic;
+`make llm-probe YES=1` face cel mult două cereri și tipărește doar starea HTTP, ce câmpuri a acceptat
+cererea, prezența `usageMetadata`, `finishReason` și durata, iar la erori doar numele câmpurilor din corp.
+Cheia nu se tipărește niciodată. `make eval-llm YES=1` rulează setul de capcane pe modelul real (5 cereri).
+Nici una nu face parte din `make test` sau din integrarea continuă.
 
 `.env` nu se comite. Cu `LLM_PROVIDER=fake` (implicit) aplicația folosește un model fals,
 determinist, fără cheie și fără rețea; în producție este refuzat.
@@ -173,7 +190,7 @@ peste mai multe module, ADR-0014). Detalii în
 | ------- | -------------------------------------- | ------------------------- |
 | 1       | Conturi, sesiune, preferințe, date personale | `auth`              |
 | 2       | Materii, încărcare, extragere de text, pasaje, stările documentului (2C: coada în worker) | `documents` |
-| 3       | Nucleul LLM: clientul real, extragerea conceptelor, verificarea surselor | `llm`, `analysis` |
+| 3       | Nucleul LLM: clientul real, extragerea conceptelor, verificarea surselor, rezerva clasică (3A–3B); 3C: rutele `/concepts` | `llm`, `analysis` |
 | 4       | Materiale și teste                     | `content`                 |
 | 5       | Stăpânire și SM-2                      | `mastery`                 |
 | 6       | Interfața                              | `frontend/`               |

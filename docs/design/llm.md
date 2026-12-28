@@ -1,6 +1,6 @@
 # Proiectare: nucleul LLM (Segmentul 3)
 
-Stare: proiectare și teste predate la sfârșitul Segmentului 3A (28.11.2026); implementarea este a Segmentului 3B.
+Stare: proiectare și teste predate la sfârșitul Segmentului 3A (28.11.2026); implementat în Segmentul 3B (decembrie 2026). Rămân de verificat cu contul real: forma exactă a API-ului Gemini (§3, `make llm-probe`), Q53 pe 100 de pagini și evaluarea pe model real. Rutele `/concepts` (RF8) sunt ale Segmentului 3C.
 
 Document autoritar pentru Segmentul 3B (implementarea). Testele din `backend/tests/llm/` și
 `backend/tests/llm-eval/` sunt contractul; `docs/design/llm-tests.md` le leagă de cerințe, iar
@@ -192,7 +192,7 @@ C-14 (JSON invalid), dar împreună nu depășesc `LLM_MAX_ATTEMPTS_TOTAL` (prop
   conceptele existente rămân (C4, K2). Dacă documentul are zero concepte, se apelează din nou.
 - **Cache la materiale (Q58).** Un rezultat se generează o singură dată per (concept, tip, versiune de prompt):
   C4 din Dosar („nou: nu există deja pentru același concept și tip”) este exact verificarea de cache. Pentru ca
-  schimbarea promptului să poată invalida cache-ul, `materials` primește `prompt_version varchar(20)`
+  schimbarea promptului să poată invalida cache-ul, `materials` primește `prompt_version varchar(40)`
   (Segmentul 4, migrare cu inversă); în 3A, `PROMPT_VERSION` este o constantă exportată din `analysis`
   și apare în fiecare rând `llm_calls`. Două cereri concurente pentru aceeași cheie: a doua așteaptă prima
   (blocare consultativă pe cheie) și găsește rezultatul gata; nu se fac două apeluri.
@@ -215,10 +215,15 @@ bază: apelantul încarcă pasajele documentului, o citire prin `documents`; reg
   3. ghilimele și liniuțe tipografice → ASCII; 4. ligaturi PDF (ﬁ ﬂ ﬀ ﬃ ﬄ) → litere; 5. cuvânt rupt cu
   cratimă la capăt de rând → cuvânt întreg (`-` urmat de întrerupere de rând și literă); 6. ş ţ → ș ț (virgulă).
   **Diacriticele nu se elimină.** Fără potrivire aproximativă, fără distanță de editare.
-- **Ce NU garantează:** (a) un citat real, dar scos din context, trece; (b) o afirmație a modelului care nu
-  rezultă din citat trece (verificăm sursa, nu raționamentul); (c) un concept nu are citat, deci primește
-  doar C2; (d) la PDF-uri cu text extras prost (coloane amestecate) citatul poate fi respins pe nedrept (direcția
-  sigură). Interfața spune „sursă verificată în document”, nu „afirmație adevărată”.
+- **Ce se garantează și ce nu (formularea exactă, pentru teză).**
+  **Se garantează** că (1) pasajul indicat de model există și aparține documentului dat și (2) citatul, după
+  normalizarea de mai sus, se găsește în textul acelui pasaj. Un material sau un concept care nu îndeplinește
+  ambele condiții nu se salvează și nu se afișează.
+  **Nu se garantează** că afirmația modelului este adevărată, că materialul este corect, complet sau bine formulat, că
+  citatul susține enunțul din material, sau că citatul nu a fost scos din context: verificăm sursa, nu raționamentul.
+  Un concept nu are citat, deci primește numai verificarea pasajului (C2). La PDF-uri cu text extras prost (coloane
+  amestecate) un citat real poate fi respins pe nedrept (direcția sigură). Interfața spune „sursă verificată în
+  document”, nu „afirmație adevărată”.
 
 ## 6. Regula de acceptare R1–R5 (materiale)
 
@@ -323,9 +328,9 @@ Testele `llm-eval` includ injecție în document și în răspunsul studentului.
 ## 10. Jurnalul `llm_calls` (RF23, C-06)
 
 Un rând **per încercare**: `operation`, `status` (`success`, `error`, `timeout`, `invalid_response`), `error_code`
-(cod normalizat: `HTTP_429`, `TIMEOUT`, `INVALID_JSON`, `PENDING`…), `attempt` (1–3), `duration_ms`,
+(cod normalizat: `HTTP_<stare>`, `TIMEOUT`, `NETWORK`, `NOT_JSON`, `SCHEMA`, `EMPTY_REPLY`, `ABORTED`, `UNEXPECTED`, `PENDING`; fără text din furnizor), `attempt` (1–3), `duration_ms`,
 `input_tokens`, `output_tokens`, `estimated_cost`, `items_received`, `items_accepted`, `user_id`, `document_id` și,
-nou, `prompt_version varchar(20)` (coloană adăugată în 3B, cu migrare și inversă scrisă de mână). **Nu se salvează:** textul documentului, pasajele, promptul, răspunsul întreg, citate. Fără flag de depanare
+nou, `prompt_version varchar(40)` (coloană adăugată în 3B, cu migrare și inversă scrisă de mână). **Nu se salvează:** textul documentului, pasajele, promptul, răspunsul întreg, citate. Fără flag de depanare
 (nu există mod care să le salveze). *Test:* după un apel, nicio coloană a rândului nu conține un subșir de 30 de
 caractere din pasaje. Aceleași reguli pentru `request.log`/`app.log`.
 
@@ -382,3 +387,28 @@ Q59 (`method` pe `reprocess`). Toate sunt în `OPEN_QUESTIONS.md`.
 2. `WorkClock` pe portul `AnalyseDocument`, `failStuckDocuments` la `60 s + plafon + 15 s` și `getDocumentForAnalysis` în
    `documents` (aprobate de autoare; §1, pasul 2).
 3. Câmpul `method` pe `POST /documents/{id}/reprocess` (§8, Q59).
+
+## 15. Limite cunoscute ale nucleului (pentru capitolul de limite al tezei)
+
+1. **Sursa, nu adevărul.** Verificarea garantează că citatul există în pasajul indicat (§5), nu că afirmația este adevărată
+   sau că materialul este bun. Calitatea conceptelor și a materialelor se poate măsura doar pe modelul real și prin
+   verificarea autoarei.
+2. **Normalizare strictă.** Fără potrivire aproximativă și fără eliminarea diacriticelor: un citat copiat fără diacritice sau
+   cu un cuvânt schimbat este respins, chiar dacă este corect în fond. Un text PDF extras prost poate respinge citate reale.
+3. **Limitatorul este pe proces.** Cu mai mulți workeri, `LLM_RPM` trebuie împărțit între ei. Contorul nostru de apeluri
+   diferă de al furnizorului (retrimiteri, apeluri din AI Studio pe același proiect): de aceea bugetul este o parte din
+   limita zilnică, nu toată.
+4. **Reîncercările consumă din cota utilizatorului** (Q61, întrebare deschisă pentru client): o pană a furnizorului poate
+   consuma apelurile unui student.
+5. **Forma API-ului nu este verificată cu cheia.** Documentația nu descrie antetul cheii în cererea `generateContent`, corpul
+   erorii 429 (`quotaId`) și antetul `Retry-After`; clientul presupune forma văzută în rapoarte publice (§3).
+   Când forma nu e recunoscută, o 429 se tratează ca limită pe minut și se scriu în jurnal numele câmpurilor.
+6. **Rezerva clasică este simplă.** Termeni din propoziții de definiție și scor TF-IDF, cu o listă de cuvinte funcționale
+   care se completează pe documente reale; nu înțelege sensul.
+7. **Injecția de prompt.** O injecție reușită nu poate salva o sursă neverificată, dar poate influența verdictul unui test al
+   propriului student (§9).
+8. **Q53 (60 s) nu este măsurată** pe un document real de 100 de pagini cu apeluri reale.
+9. **Teste cu ceas real rămase:** testele cu procese reale (SIGTERM, pornire) și cele din 2B/2C care depind de timp (Q60).
+10. **Rutele de gestiune a conceptelor** (`/concepts`, RF8) nu sunt implementate (Segmentul 3C, Q62). Un concept rămas fără pasaje
+    devine inactiv (o sarcină de fundal la 10 minute), nu se șterge, iar contoarele materiei îl exclud; nicio rută încă nu arată
+    starea, iar conceptele adăugate manual nu sunt inactivate automat.

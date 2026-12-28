@@ -872,6 +872,22 @@ dacă decizia schimbă schema sau contractul, segmentul respectiv face migrarea 
 - **Acum.** Comportamentul nu s-a schimbat (decizia Q44). Dacă se alege „doar proiect”, se schimbă numai `reserveCall`
   (contorul utilizatorului numără doar rândurile cu `attempt = 1`, nu și reîncercările) și un test nou.
 
+### Q62. Rutele de gestiune a conceptelor rămân pentru Segmentul 3C
+
+- **Decizie (autoarea, în timpul 3B).** Rutele `/concepts` (RF8) nu se implementează în 3B; le face un segment separat, **3C**, imediat
+  după 3B. Criteriul „fără 501” al lui 3B se aplică doar rutelor pe care 3B le atinge: `POST /documents/{id}/reprocess` (cu `method`).
+- **Rutele rămase (6), toate încă `501`, în `backend/src/modules/analysis/router.ts`:**
+  1. `GET /concepts`: listare pe materie sau pe document;
+  2. `POST /concepts`: adăugare manuală;
+  3. `GET /concepts/{id}`: citire, cu pasajele sursă verificate;
+  4. `PATCH /concepts/{id}`: redenumire și editarea definiției;
+  5. `DELETE /concepts/{id}`: ștergere cu materialele și progresul;
+  6. `POST /concepts/{id}/merge`: îmbinare (C-22: numai concepte din același document).
+- **De decis în 3C:** (a) un concept adăugat manual, are nevoie de cel puțin un pasaj ales de student? Acum sarcina de fundal care
+  inactivează conceptele fără pasaje (Q57) **lasă în pace** conceptele cu `origin = 'manual'`; (b) listele, coada de azi, radarul și
+  testele trebuie să excludă conceptele inactive (`concepts.active`); contoarele materiei o fac deja; (c) `describeOwnership` va cere
+  ca rutele să răspundă 404 pentru conceptul altui student.
+
 ## Confirmate (istoric)
 
 ### Q34. Parola și limita de 72 de octeți a bcrypt
