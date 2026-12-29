@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { actorFromUser } from '../../src/core/actor.js';
+import { createAnalysisRepository } from '../../src/modules/analysis/repository.js';
 import { analysisWorkerTasks, createAnalysisService } from '../../src/modules/analysis/service.js';
+import type { Database } from '../../src/db/client.js';
 import { createDocumentsService } from '../../src/modules/documents/service.js';
 import { countSubjectConcepts } from '../../src/modules/shared-queries/service.js';
 import { factories } from '../helpers/db.js';
@@ -256,6 +258,108 @@ describe('concepts left without passages (Q57)', () => {
       expect(await service().deactivateConceptsWithoutPassages()).toBe(0);
       expect(await activeOf(kept)).toBe(true);
       expect((await env.pool.query('SELECT 1 FROM concepts WHERE active')).rowCount).toBe(1);
+    });
+  });
+
+  describe('the opposite order and the invariant (question 1 of the second round)', () => {
+    const waitUntilBlocked = async () => {
+      // poll with a deadline, no fixed sleep: a session is waiting for a lock
+      for (let i = 0; i < 300; i += 1) {
+        const { rowCount } = await env.pool.query(
+          `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (rowCount) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error('nobody waited for the lock');
+    };
+
+    it('the task holds the concept first, the analysis waits at the link: the concept ends active', async () => {
+      const doc = await seedDocument(env.pool, DATABASE_COURSE);
+      const concept = await factories(env.pool).concept(doc.subjectId, { name: 'Cheie primară' });
+      await addProgress(doc.userId, concept);
+
+      let taskHolds!: () => void;
+      const held = new Promise<void>((resolve) => (taskHolds = resolve));
+      let taskCommits!: () => void;
+      const mayCommit = new Promise<void>((resolve) => (taskCommits = resolve));
+      // the very statement of the task, in a transaction that stays open: the row is locked
+      // and already set to inactive, not yet committed
+      const task = env.db.orm.transaction(async (tx) => {
+        const changed = await createAnalysisRepository({
+          ...env.db,
+          orm: tx,
+        } as Database).deactivateWithoutPassages();
+        taskHolds();
+        await mayCommit;
+        return changed;
+      });
+      await held;
+
+      env.fake.enqueue('extract_concepts', {
+        output: { concepts: [{ name: 'cheie primară', definition: 'x', passage_ids: [1] }] },
+      });
+      const analysis = service().analyseDocument(
+        { documentId: doc.documentId },
+        new AbortController().signal,
+      );
+      await waitUntilBlocked(); // the analysis wrote the link and waits to set `active`
+      taskCommits();
+      expect(await task).toBe(1);
+      await analysis;
+
+      expect(await activeOf(concept)).toBe(true);
+      expect(
+        (await env.pool.query('SELECT 1 FROM concept_passages WHERE concept_id = $1', [concept]))
+          .rowCount,
+      ).toBe(1);
+      expect(await progressOf(concept)).toEqual([{ mastery: 70, status: 'in_progress' }]);
+    });
+
+    it('after the task and several analyses at the same time, no concept with passages is inactive', async () => {
+      const first = await seedDocument(env.pool, DATABASE_COURSE);
+      const f = factories(env.pool);
+      const names = ['Alfa', 'Beta', 'Gama', 'Delta'];
+      // active concepts whose old passages are gone: exactly what the task looks for
+      for (const name of names) await f.concept(first.subjectId, { name });
+      const documents = [first.documentId];
+      for (let i = 1; i < names.length; i += 1) {
+        const next = await seedDocument(env.pool, DATABASE_COURSE, {
+          userId: first.userId,
+          subjectId: first.subjectId,
+        });
+        documents.push(next.documentId);
+      }
+      // each reply links one of the concepts (which reply reaches which document does not matter)
+      for (const name of names) {
+        env.fake.enqueue('extract_concepts', {
+          output: { concepts: [{ name, definition: 'x', passage_ids: [1] }] },
+        });
+      }
+
+      let analysing = true;
+      const spinners = Array.from({ length: 3 }, async () => {
+        while (analysing) await service().deactivateConceptsWithoutPassages();
+      });
+      try {
+        await Promise.all(
+          documents.map((documentId) =>
+            service().analyseDocument({ documentId }, new AbortController().signal),
+          ),
+        );
+      } finally {
+        analysing = false;
+        await Promise.all(spinners);
+      }
+
+      const wrong = await env.pool.query(
+        `SELECT c.name FROM concepts c WHERE NOT c.active
+           AND EXISTS (SELECT 1 FROM concept_passages cp WHERE cp.concept_id = c.id)`,
+      );
+      expect(wrong.rows).toEqual([]); // the invariant
+      expect((await env.pool.query('SELECT 1 FROM concepts WHERE active')).rowCount).toBe(
+        names.length,
+      );
     });
   });
 
